@@ -24,7 +24,7 @@ class WooAdapterTest extends WP_UnitTestCase {
 
 	public function test_product_markup_is_recorded_unchanged(): void {
 		if ( ! class_exists( 'WooCommerce' ) ) {
-			$this->markTestSkipped( 'WooCommerce is not active.' );
+			$this->fail( 'WooCommerce must be active (SPEC §12; .dev.env WOOCOMMERCE=on).' );
 		}
 		Printer::reset();
 		WooAdapter::listen();

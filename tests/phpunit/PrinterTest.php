@@ -73,8 +73,13 @@ class PrinterTest extends WP_UnitTestCase {
 		unset( $_GET['perfschema_check'] );
 		global $wpdb;
 		$before = $wpdb->num_queries;
+		$hooked = has_action( 'wp' );
 		Printer::register();
 		$this->assertSame( 0, $wpdb->num_queries - $before );
+		$this->assertSame( $hooked, has_action( 'wp' ), 'Nothing of ours is hooked on wp.' );
+		$this->assertFalse( has_filter( 'wpseo_schema_graph' ) );
+		$this->assertFalse( has_filter( 'rank_math/json_ld' ) );
+		$this->assertFalse( has_filter( 'woocommerce_structured_data_product' ) );
 	}
 
 	public function test_marker_is_capped_at_2kb_and_reads_back(): void {
