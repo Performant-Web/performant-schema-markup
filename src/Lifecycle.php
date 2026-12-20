@@ -62,7 +62,7 @@ final class Lifecycle {
 	}
 
 	/**
-	 * Plugin activation: table, version and the stale-site flag. Network-wide activation covers the current site only.
+	 * Plugin activation: table, version, the stale-site flag and the settings' activation marks (F4). Network-wide activation covers the current site only.
 	 *
 	 * @param bool $network_wide Whether activated for the whole network (the table is still created for this site only).
 	 */
@@ -75,6 +75,7 @@ final class Lifecycle {
 				return $state;
 			}
 		);
+		Settings::on_activate();
 	}
 
 	/**
