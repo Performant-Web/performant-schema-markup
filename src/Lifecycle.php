@@ -20,6 +20,20 @@ final class Lifecycle {
 
 	private const VERSION_OPTION = 'perfschema_db_version';
 	private const STATE_OPTION   = 'perfschema_state';
+	private const KEEP_OPTION    = 'perfschema_keep_data';
+	private const TOKEN          = 'perfschema_check_token';
+
+	/**
+	 * Options "Keep data" leaves in place on uninstall (SPEC §14); the table stays too.
+	 */
+	private const KEPT_OPTIONS = array( 'perfschema_settings', 'perfschema_organization', 'perfschema_db_version', 'perfschema_log' );
+
+	/**
+	 * Options removed on every uninstall, "Keep data" included. Job options go through Jobs::delete_all().
+	 */
+	private const REMOVED_OPTIONS = array( 'perfschema_state', 'perfschema_keep_data' );
+
+	private const SITES_PER_PAGE = 100;
 
 	/**
 	 * Migrations by schema version, in order. Each must be idempotent.
@@ -61,6 +75,88 @@ final class Lifecycle {
 				return $state;
 			}
 		);
+	}
+
+	/**
+	 * Plugin deactivation: stop a running check and delete the token. Settings, options and results stay.
+	 *
+	 * @param bool $network_wide Whether deactivated for the whole network.
+	 */
+	public static function deactivate( bool $network_wide = false ): void {
+		if ( $network_wide && is_multisite() ) {
+			self::for_each_site( array( self::class, 'deactivate_site' ) );
+			return;
+		}
+		self::deactivate_site();
+	}
+
+	/**
+	 * Uninstall: remove everything for this site, or for every site on a network, 100 sites at a time.
+	 */
+	public static function uninstall(): void {
+		if ( is_multisite() ) {
+			self::for_each_site( array( self::class, 'uninstall_site' ) );
+			return;
+		}
+		self::uninstall_site();
+	}
+
+	/**
+	 * Stop the check job, its scheduled batches and the token for the current site.
+	 */
+	private static function deactivate_site(): void {
+		Jobs::cancel( 'check' );
+		Jobs::unschedule_all();
+		delete_transient( self::TOKEN );
+	}
+
+	/**
+	 * Remove the current site's data, honouring its own "Keep data".
+	 */
+	private static function uninstall_site(): void {
+		global $wpdb;
+		$keep = (bool) get_option( self::KEEP_OPTION );
+
+		Jobs::delete_all();
+		delete_transient( self::TOKEN );
+		foreach ( self::REMOVED_OPTIONS as $option ) {
+			delete_option( $option );
+		}
+		if ( $keep ) {
+			return;
+		}
+		foreach ( self::KEPT_OPTIONS as $option ) {
+			delete_option( $option );
+		}
+		$wpdb->query( 'DROP TABLE IF EXISTS `' . esc_sql( self::table() ) . '`' ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery.SchemaChange -- Table name is ours.
+	}
+
+	/**
+	 * Run a callback on every site, in pages of 100 by site ID, each inside switch_to_blog().
+	 *
+	 * @param callable $callback Called with no arguments, with the site switched.
+	 */
+	private static function for_each_site( callable $callback ): void {
+		$offset = 0;
+		$more   = false;
+		do {
+			$ids = get_sites(
+				array(
+					'fields'  => 'ids',
+					'number'  => self::SITES_PER_PAGE,
+					'offset'  => $offset,
+					'orderby' => 'id',
+					'order'   => 'ASC',
+				)
+			);
+			foreach ( $ids as $id ) {
+				switch_to_blog( (int) $id );
+				$callback();
+				restore_current_blog();
+			}
+			$offset += self::SITES_PER_PAGE;
+			$more    = count( $ids ) === self::SITES_PER_PAGE;
+		} while ( $more );
 	}
 
 	/**
