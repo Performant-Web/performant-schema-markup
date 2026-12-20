@@ -1,0 +1,175 @@
+<?php
+/**
+ * Tests for the job runner (CORE C5).
+ *
+ * @package Performant\SchemaMarkup
+ */
+
+namespace Performant\SchemaMarkup\Tests;
+
+use Performant\SchemaMarkup\Jobs;
+use WP_UnitTestCase;
+
+/**
+ * Covers Jobs.
+ */
+class JobsTest extends WP_UnitTestCase {
+
+	/**
+	 * Callback runs so far.
+	 *
+	 * @var int
+	 */
+	private int $calls = 0;
+
+	/**
+	 * Deadline the callback last received.
+	 *
+	 * @var float
+	 */
+	private float $deadline = 0;
+
+	/**
+	 * From this call on the callback throws; 0 for never.
+	 *
+	 * @var int
+	 */
+	private int $throw_from = 0;
+
+	public function set_up() {
+		parent::set_up();
+		$this->calls      = 0;
+		$this->throw_from = 0;
+		Jobs::register(
+			't',
+			array(
+				'time_limit' => 5,
+				'callback'   => function ( array $state, float $deadline ) {
+					++$this->calls;
+					$this->deadline = $deadline;
+					if ( $this->throw_from && $this->calls >= $this->throw_from ) {
+						throw new \RuntimeException( str_repeat( 'x', 300 ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Test.
+					}
+					$n = ( $state['n'] ?? 0 ) + 1;
+					return array(
+						'state'    => array( 'n' => $n ),
+						'done'     => 3 === $n,
+						'progress' => array(
+							'done'  => $n,
+							'total' => 3,
+						),
+					);
+				},
+			)
+		);
+	}
+
+	public function tear_down() {
+		Jobs::delete_all();
+		parent::tear_down();
+	}
+
+	private function lock_option( int $lock ): void {
+		$o         = get_option( 'perfschema_job_t' );
+		$o['lock'] = $lock;
+		update_option( 'perfschema_job_t', $o, false );
+	}
+
+	public function test_three_batches_run_to_done() {
+		$this->assertTrue( Jobs::start( 't' ) );
+		for ( $i = 1; $i <= 3; $i++ ) {
+			$before = microtime( true );
+			do_action( 'perfschema_job_t' );
+			$this->assertSame( $i, Jobs::status( 't' )['progress']['done'] );
+			$this->assertLessThanOrEqual( $before + 5.5, $this->deadline );
+		}
+		$this->assertFalse( Jobs::status( 't' )['running'] );
+		$this->assertGreaterThan( 0, Jobs::status( 't' )['finished'] );
+		do_action( 'perfschema_job_t' );
+		$this->assertSame( 3, $this->calls );
+	}
+
+	public function test_second_start_is_refused() {
+		$this->assertTrue( Jobs::start( 't' ) );
+		$this->assertFalse( Jobs::start( 't' ) );
+	}
+
+	public function test_cancel_stops_and_unschedules() {
+		Jobs::start( 't' );
+		Jobs::cancel( 't' );
+		do_action( 'perfschema_job_t' );
+		$this->assertSame( 0, $this->calls );
+		$this->assertTrue( Jobs::status( 't' )['cancelled'] );
+		$this->assertFalse( Jobs::status( 't' )['running'] );
+		$this->assertFalse( wp_next_scheduled( 'perfschema_job_t' ) );
+	}
+
+	public function test_cancel_unregistered_job() {
+		update_option( 'perfschema_job_ghost', array( 'running' => true ), false );
+		Jobs::cancel( 'ghost' );
+		$this->assertFalse( Jobs::status( 'ghost' )['running'] );
+		$this->assertTrue( Jobs::status( 'ghost' )['cancelled'] );
+	}
+
+	public function test_throw_keeps_state_and_resumes() {
+		Jobs::start( 't' );
+		do_action( 'perfschema_job_t' );
+		$this->throw_from = 2;
+		do_action( 'perfschema_job_t' );
+		$status = Jobs::status( 't' );
+		$this->assertSame( 200, strlen( $status['last_error'] ) );
+		$this->assertTrue( $status['running'] );
+		$this->assertSame( array( 'n' => 1 ), Jobs::state( 't' ) );
+		$this->throw_from = 0;
+		do_action( 'perfschema_job_t' );
+		$this->assertSame( array( 'n' => 2 ), Jobs::state( 't' ) );
+		$this->assertSame( '', Jobs::status( 't' )['last_error'] );
+	}
+
+	public function test_three_throws_stop_the_job() {
+		$this->throw_from = 1;
+		Jobs::start( 't' );
+		for ( $i = 0; $i < 3; $i++ ) {
+			do_action( 'perfschema_job_t' );
+		}
+		$status = Jobs::status( 't' );
+		$this->assertFalse( $status['running'] );
+		$this->assertNotSame( '', $status['last_error'] );
+	}
+
+	public function test_fresh_lock_respected_stale_taken_over() {
+		Jobs::start( 't' );
+		$this->lock_option( time() );
+		Jobs::run( 't' );
+		$this->assertSame( 0, $this->calls );
+		$this->lock_option( time() - 100 );
+		Jobs::run( 't' );
+		$this->assertSame( 1, $this->calls );
+	}
+
+	public function test_unschedule_all_and_delete_all() {
+		Jobs::start( 't' );
+		Jobs::unschedule_all();
+		$this->assertFalse( wp_next_scheduled( 'perfschema_job_t' ) );
+		Jobs::delete_all();
+		$this->assertFalse( get_option( 'perfschema_job_t' ) );
+	}
+
+	public function test_option_is_not_autoloaded() {
+		global $wpdb;
+		Jobs::start( 't' );
+		do_action( 'perfschema_job_t' );
+		$auto = $wpdb->get_var( "SELECT autoload FROM {$wpdb->options} WHERE option_name = 'perfschema_job_t'" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$this->assertContains( $auto, array( 'off', 'no', 'auto-off' ) );
+	}
+
+	public function test_action_scheduler_branch() {
+		if ( ! function_exists( 'as_enqueue_async_action' ) ) {
+			$this->markTestSkipped( 'Action Scheduler is not loaded.' );
+		}
+		Jobs::start( 't' );
+		$this->assertTrue( as_has_scheduled_action( 'perfschema_job_t', array(), 'perfschema' ) );
+		Jobs::cancel( 't' );
+		$this->assertFalse( as_has_scheduled_action( 'perfschema_job_t', array(), 'perfschema' ) );
+	}
+}
