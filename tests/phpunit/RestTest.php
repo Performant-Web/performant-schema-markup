@@ -153,6 +153,17 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertArrayHasKey( 'counts', $data );
 	}
 
+	public function test_status_returns_the_header_and_the_progress_line(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$data = $this->call( 'GET', '/status' )->get_data();
+		$this->assertArrayHasKey( 'header', $data );
+		$this->assertSame( 'empty', $data['header']['line'] );
+		$this->assertSame( 'grey', $data['header']['colour'] );
+		$this->assertIsString( $data['header']['text'] );
+		$this->assertArrayHasKey( 'progress_line', $data );
+		$this->assertNull( $data['progress_line'] );
+	}
+
 	public function test_check_page_refuses_what_is_not_a_page_and_checks_a_post(): void {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
 		$draft = self::factory()->post->create( array( 'post_status' => 'draft' ) );

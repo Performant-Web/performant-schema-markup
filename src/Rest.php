@@ -141,19 +141,22 @@ final class Rest {
 	}
 
 	/**
-	 * GET /status: runs the overdue batch first (F3).
+	 * GET /status: runs the overdue batch first (F3), then the header and the progress line (F7).
 	 */
 	public static function status(): WP_REST_Response {
 		CheckJob::nudge();
-		$state = get_option( 'perfschema_state', array() );
-		$state = is_array( $state ) ? $state : array();
+		$progress = CheckJob::progress();
+		$state    = get_option( 'perfschema_state', array() );
+		$state    = is_array( $state ) ? $state : array();
 		return new WP_REST_Response(
 			array(
-				'progress' => CheckJob::progress(),
-				'counts'   => Pages::counts(),
-				'last_run' => isset( $state['last_run'] ) ? (int) $state['last_run'] : null,
-				'total'    => (int) ( $state['total'] ?? 0 ),
-				'checked'  => (int) ( $state['checked'] ?? 0 ),
+				'progress'      => $progress,
+				'progress_line' => Status::progress_line( $progress ),
+				'header'        => Status::header(),
+				'counts'        => Pages::counts(),
+				'last_run'      => isset( $state['last_run'] ) ? (int) $state['last_run'] : null,
+				'total'         => (int) ( $state['total'] ?? 0 ),
+				'checked'       => (int) ( $state['checked'] ?? 0 ),
 			),
 			200
 		);
