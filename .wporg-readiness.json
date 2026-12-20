@@ -4,5 +4,7 @@
 		"surerank seo",
 		"schema & structured data for wp & amp"
 	],
-	"allowedHosts": []
+	"allowedHosts": [
+		"developers.google.com"
+	]
 }
