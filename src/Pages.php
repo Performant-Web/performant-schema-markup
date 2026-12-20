@@ -7,14 +7,17 @@
 
 namespace Performant\SchemaMarkup;
 
+use Performant\SchemaMarkup\Check\Rules;
+
 /**
- * Decides which pages a check holds and stores their rows. No method here makes an HTTP request or throws.
+ * Decides which pages a check holds, stores their rows and keeps them stale when the site changes. No method here makes an HTTP request or throws.
  */
 final class Pages {
 
 	public const STATUSES     = array( 'failed', 'error', 'warning', 'unknown', 'none', 'ok' );
 	public const PER_PAGE     = 20;
 	private const DEFAULT_CAP = 500;
+	private const STATE       = 'perfschema_state';
 
 	/**
 	 * The inventory: the home page, the sample pages, then the most recently modified eligible posts, up to the cap.
@@ -205,6 +208,144 @@ final class Pages {
 			}
 		}
 		return $counts;
+	}
+
+	/**
+	 * Hook the staleness events (F3). Registering costs no query; each callback makes at most one, and no HTTP request.
+	 */
+	public static function register(): void {
+		add_action( 'save_post', array( self::class, 'on_save_post' ), 10, 2 );
+		add_action( 'transition_post_status', array( self::class, 'on_transition' ), 10, 3 );
+		add_action( 'deleted_post', array( self::class, 'delete_row' ) );
+		add_action( 'activated_plugin', array( self::class, 'on_plugin_change' ) );
+		add_action( 'deactivated_plugin', array( self::class, 'on_plugin_change' ) );
+		add_action( 'switch_theme', array( self::class, 'on_theme_switch' ) );
+	}
+
+	/**
+	 * A published post was saved: its row, and the static front page's row, are stale. Revisions and autosaves have status inherit, so they stop here.
+	 *
+	 * @param int      $post_id The saved post.
+	 * @param \WP_Post $post    The saved post object.
+	 */
+	public static function on_save_post( int $post_id, \WP_Post $post ): void {
+		if ( 'publish' !== $post->post_status ) {
+			return;
+		}
+		global $wpdb;
+		$table    = Lifecycle::table();
+		$suppress = $wpdb->suppress_errors( true );
+		$wpdb->query( $wpdb->prepare( "UPDATE {$table} SET stale = 1 WHERE object_type IN ('post', 'home') AND object_id = %d", $post_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Our table; the table name is ours.
+		$wpdb->suppress_errors( $suppress );
+	}
+
+	/**
+	 * A post left publish (drafted, trashed, made private): it is no longer tracked, so its row goes.
+	 *
+	 * @param string   $to   The new status.
+	 * @param string   $from The old status.
+	 * @param \WP_Post $post The post.
+	 */
+	public static function on_transition( string $to, string $from, \WP_Post $post ): void {
+		if ( 'publish' === $from && 'publish' !== $to ) {
+			self::delete_row( $post->ID );
+		}
+	}
+
+	/**
+	 * Delete a post's row. Also run when a post is deleted, whatever its status.
+	 *
+	 * @param int $post_id The post.
+	 */
+	public static function delete_row( int $post_id ): void {
+		global $wpdb;
+		$table    = Lifecycle::table();
+		$suppress = $wpdb->suppress_errors( true );
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE object_type = 'post' AND object_id = %d", $post_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Our table; the table name is ours.
+		$wpdb->suppress_errors( $suppress );
+	}
+
+	/**
+	 * Another plugin was (de)activated. Our own is left to Lifecycle, which sets the reason 'activated'.
+	 *
+	 * @param string $plugin The plugin file.
+	 */
+	public static function on_plugin_change( string $plugin ): void {
+		if ( plugin_basename( PERFSCHEMA_FILE ) !== $plugin ) {
+			self::mark_site_stale( 'plugins' );
+		}
+	}
+
+	/**
+	 * The theme changed.
+	 */
+	public static function on_theme_switch(): void {
+		self::mark_site_stale( 'theme' );
+	}
+
+	/**
+	 * Set the stale-site flag with its reason; a later reason replaces an earlier one.
+	 *
+	 * @param string $reason One of activated, plugins, theme, rules, settings.
+	 */
+	public static function mark_site_stale( string $reason ): void {
+		self::update_state(
+			static fn( array $state ): array => array_merge(
+				$state,
+				array(
+					'stale_reason' => $reason,
+					'stale_since'  => time(),
+				)
+			)
+		);
+	}
+
+	/**
+	 * Clear the stale-site flag. The check job calls this when a run finishes.
+	 */
+	public static function clear_site_stale(): void {
+		self::update_state(
+			static function ( array $state ): array {
+				unset( $state['stale_reason'], $state['stale_since'] );
+				return $state;
+			}
+		);
+	}
+
+	/**
+	 * The stale-site flag, or null when the site is not stale.
+	 *
+	 * @return array{reason: string, since: int}|null
+	 */
+	public static function site_stale(): ?array {
+		$state = get_option( self::STATE, array() );
+		if ( ! is_array( $state ) || empty( $state['stale_reason'] ) ) {
+			return null;
+		}
+		return array(
+			'reason' => (string) $state['stale_reason'],
+			'since'  => (int) ( $state['stale_since'] ?? 0 ),
+		);
+	}
+
+	/**
+	 * Flag the site when the rules the last run used are older than this release's. Called where the owner looks, not on every request.
+	 */
+	public static function check_rules_date(): void {
+		$state = get_option( self::STATE, array() );
+		if ( is_array( $state ) && isset( $state['rules_date'] ) && Rules::DATE !== (string) $state['rules_date'] ) {
+			self::mark_site_stale( 'rules' );
+		}
+	}
+
+	/**
+	 * Read-modify-write the run-state option (autoload off), leaving other keys alone.
+	 *
+	 * @param callable $change Receives and returns the state array.
+	 */
+	private static function update_state( callable $change ): void {
+		$state = get_option( self::STATE, array() );
+		update_option( self::STATE, $change( is_array( $state ) ? $state : array() ), false );
 	}
 
 	/**
