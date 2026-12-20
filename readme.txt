@@ -13,7 +13,10 @@ Checks your structured data against Google's requirements on your own site, adds
 
 Performant Schema Markup is in development and not yet released.
 
+The plugin's screen is under Tools → Schema Markup. Nothing is checked until you press Check now there: the plugin then reads each of your pages, from your own site only, and lists the structured data it found with what to fix.
+
 == Changelog ==
 
 = 0.1.0 =
 * In development.
+* Tools → Schema Markup: the status header, Check now with progress and Cancel, and the Pages tab with each page's findings.

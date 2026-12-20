@@ -31,6 +31,7 @@ final class Plugin {
 		Lifecycle::register();
 		Pages::register();
 		Rest::register();
+		Admin\Screen::register();
 		Output\Printer::register();
 		Jobs::register(
 			'check',

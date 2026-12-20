@@ -1,0 +1,70 @@
+import { test, expect } from '@wordpress/e2e-test-utils-playwright';
+import { outboundLogger, outboundRequests, runDueCron, testsCli } from './utils/debug-log';
+import { installLab, removeLab } from './utils/lab';
+
+// The screen's main flow (SPEC §8 F7, F3, §12 check-run.spec): the empty state, Check now with the
+// progress line moving to the end, the list, a row's findings, and only requests to the site's own host.
+const SCREEN = '/wp-admin/tools.php?page=performant-schema-markup';
+
+function forgetRun(): void {
+	testsCli( `wp eval 'Performant\\SchemaMarkup\\Pages::delete_not_in( array() ); delete_option( "perfschema_state" );'` );
+}
+
+test.describe( 'Check run', () => {
+	test.describe.configure( { timeout: 600_000 } );
+
+	test.beforeAll( () => {
+		installLab();
+		forgetRun();
+	} );
+
+	test.afterAll( () => {
+		outboundLogger( 'off' );
+		removeLab();
+	} );
+
+	test( 'Check now runs to the end and the list shows each page', async ( { page } ) => {
+		await page.goto( SCREEN );
+		await expect( page.locator( '[data-perfschema-header]' ) ).toHaveAttribute( 'data-colour', 'grey' );
+		await expect( page.getByText( 'See what structured data your site already has.' ) ).toBeVisible();
+		await expect( page.locator( '[data-perfschema-pages]' ) ).toHaveCount( 0 );
+
+		outboundLogger( 'on' );
+		await page.getByRole( 'button', { name: 'Check now' } ).click();
+		const progress = page.locator( '[data-perfschema-progress-text]' );
+		await expect( progress ).toBeVisible();
+
+		const seen = new Set< string >();
+		const list = page.locator( '[data-perfschema-pages]' );
+		for ( let i = 0; i < 120 && ( await list.count() ) === 0; i++ ) {
+			if ( await progress.isVisible() ) {
+				seen.add( ( await progress.innerText() ).trim() );
+			}
+			runDueCron();
+			await page.waitForTimeout( 2_000 );
+		}
+		await expect( list ).toBeVisible();
+		expect( seen.size, 'the progress line moved' ).toBeGreaterThan( 1 );
+
+		const all = Number( ( await page.locator( '.subsubsub a' ).first().innerText() ).match( /\((\d+)\)/ )?.[ 1 ] );
+		expect( all ).toBeGreaterThan( 0 );
+		await expect( page.locator( '[data-perfschema-row]' ) ).toHaveCount( Math.min( all, 20 ) );
+		await expect( page.locator( '[data-perfschema-header]' ) ).not.toHaveAttribute( 'data-colour', 'grey' );
+		await expect( page.locator( '[data-perfschema-rules-date]' ) ).toContainText( "Checked against Google's published requirements as read on" );
+
+		const row = page.locator( '[data-perfschema-row]' ).first();
+		await row.locator( 'summary' ).click();
+		await expect( row.getByRole( 'button', { name: 'Check again' } ) ).toBeVisible();
+		await expect( row.locator( '[data-perfschema-rich]' ) ).toHaveAttribute( 'href', 'https://search.google.com/test/rich-results' );
+		const withFindings = page.locator( '[data-perfschema-row]:has([data-perfschema-findings])' ).first();
+		if ( ( await withFindings.count() ) > 0 ) {
+			await withFindings.locator( 'summary' ).click();
+			await expect( withFindings.locator( '[data-perfschema-findings] li em' ).first() ).toBeVisible();
+		}
+
+		const requests = outboundRequests();
+		expect( requests.length ).toBeGreaterThan( 0 );
+		expect( requests.filter( ( request ) => ! request.loopback ), 'no request to another host' ).toEqual( [] );
+		expect( requests.some( ( request ) => request.url.includes( 'perfschema_check' ) ) ).toBe( true );
+	} );
+} );

@@ -1,0 +1,136 @@
+/**
+ * Tools → Schema Markup (SPEC §8 F7, F3): Check now, progress every 5 seconds, Cancel, "Check a page",
+ * "Check again" and "Copy page address". Only our own routes are called; no build step.
+ */
+( function () {
+	'use strict';
+
+	const screen = document.getElementById( 'perfschema-screen' );
+	if ( ! screen || ! window.wp || ! window.wp.apiFetch ) {
+		return;
+	}
+	const apiFetch = window.wp.apiFetch;
+	const { __, sprintf } = window.wp.i18n;
+	const ns = '/performant-schema/v1';
+	const $ = ( selector ) => screen.querySelector( selector );
+	const notice = $( '[data-perfschema-notice]' );
+	const progress = $( '[data-perfschema-progress]' );
+	const checkNow = $( '[data-perfschema-check]' );
+	let timer = null;
+
+	function showError( error ) {
+		notice.querySelector( 'p' ).textContent =
+			( error && error.message ) ||
+			__( 'Something went wrong.', 'performant-schema-markup' );
+		notice.hidden = false;
+	}
+
+	function show( status ) {
+		const p = status.progress;
+		$( '[data-perfschema-progress-text]' ).textContent = sprintf(
+			/* translators: 1: pages checked, 2: pages in the run. */
+			__( '%1$d of %2$d pages checked', 'performant-schema-markup' ),
+			p.done,
+			p.of
+		);
+		const line = $( '[data-perfschema-progress-line]' );
+		line.textContent = status.progress_line || '';
+		line.hidden = ! status.progress_line;
+		$( '[data-perfschema-header-text]' ).textContent = status.header.text;
+		progress.hidden = ! p.running;
+		checkNow.disabled = p.running;
+	}
+
+	function poll() {
+		apiFetch( { path: ns + '/status' } ).then( ( status ) => {
+			show( status );
+			if ( status.progress.running ) {
+				timer = window.setTimeout( poll, 5000 );
+			} else {
+				window.location.reload();
+			}
+		}, showError );
+	}
+
+	checkNow.addEventListener( 'click', () => {
+		notice.hidden = true;
+		checkNow.disabled = true;
+		apiFetch( { path: ns + '/check', method: 'POST' } ).then(
+			() => {
+				progress.hidden = false;
+				timer = window.setTimeout( poll, 5000 );
+			},
+			( error ) => {
+				checkNow.disabled = false;
+				showError( error );
+			}
+		);
+	} );
+
+	$( '[data-perfschema-cancel]' ).addEventListener( 'click', () => {
+		window.clearTimeout( timer );
+		apiFetch( { path: ns + '/check/cancel', method: 'POST' } ).then(
+			() => window.location.reload(),
+			showError
+		);
+	} );
+
+	function checkPage( url, button ) {
+		notice.hidden = true;
+		button.disabled = true;
+		apiFetch( {
+			path: ns + '/check/page',
+			method: 'POST',
+			data: { url },
+		} ).then(
+			() => window.location.reload(),
+			( error ) => {
+				button.disabled = false;
+				showError( error );
+			}
+		);
+	}
+
+	const pageButton = $( '[data-perfschema-check-page]' );
+	if ( pageButton ) {
+		pageButton.addEventListener( 'click', () =>
+			checkPage(
+				$( '[data-perfschema-page-url]' ).value.trim(),
+				pageButton
+			)
+		);
+	}
+
+	screen.addEventListener( 'click', ( event ) => {
+		const again = event.target.closest( '[data-perfschema-check-again]' );
+		if ( again ) {
+			checkPage( again.dataset.perfschemaCheckAgain, again );
+			return;
+		}
+		const copy = event.target.closest( '[data-perfschema-copy]' );
+		if ( copy ) {
+			const text = copy
+				.closest( 'td' )
+				.querySelector( '[data-perfschema-url]' );
+			if ( navigator.clipboard && window.isSecureContext ) {
+				navigator.clipboard
+					.writeText( copy.dataset.perfschemaCopy )
+					.catch( () => select( text ) );
+			} else {
+				select( text );
+			}
+		}
+	} );
+
+	function select( element ) {
+		const range = document.createRange();
+		range.selectNodeContents( element );
+		const selection = element.ownerDocument.defaultView.getSelection();
+		selection.removeAllRanges();
+		selection.addRange( range );
+	}
+
+	if ( ! progress.hidden ) {
+		timer = window.setTimeout( poll, 5000 );
+	}
+} )();
