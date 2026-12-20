@@ -1,0 +1,54 @@
+<?php
+/**
+ * Schema lab theme template: singular views show the title, author, image and content.
+ *
+ * @package Performant\SchemaMarkup
+ */
+
+?><!DOCTYPE html>
+<html <?php language_attributes(); ?>>
+<head>
+<meta charset="<?php bloginfo( 'charset' ); ?>">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<?php wp_head(); ?>
+</head>
+<body <?php body_class(); ?>>
+<?php wp_body_open(); ?>
+<main>
+<?php if ( is_404() ) : ?>
+	<h1>Page not found</h1>
+<?php elseif ( is_singular() && have_posts() ) : ?>
+	<?php
+	while ( have_posts() ) :
+		the_post();
+		?>
+		<article>
+			<h1><?php the_title(); ?></h1>
+			<?php if ( ! schemalab_setting( 'hide_author', false ) ) : ?>
+				<p class="byline"><?php the_author(); ?></p>
+			<?php endif; ?>
+			<?php if ( ! schemalab_setting( 'hide_image', false ) && has_post_thumbnail() ) : ?>
+				<?php the_post_thumbnail( 'large' ); ?>
+			<?php endif; ?>
+			<div class="entry"><?php the_content(); ?></div>
+		</article>
+	<?php endwhile; ?>
+<?php elseif ( have_posts() ) : ?>
+	<ul>
+	<?php
+	while ( have_posts() ) :
+		the_post();
+		?>
+		<li><a href="<?php the_permalink(); ?>"><?php the_title(); ?></a></li>
+	<?php endwhile; ?>
+	</ul>
+<?php endif; ?>
+</main>
+<footer>
+<?php if ( '' !== (string) schemalab_setting( 'footer_phone', '' ) ) : ?>
+	<p class="phone"><?php echo esc_html( (string) schemalab_setting( 'footer_phone', '' ) ); ?></p>
+<?php endif; ?>
+</footer>
+<?php wp_footer(); ?>
+</body>
+</html>
