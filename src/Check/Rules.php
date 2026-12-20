@@ -8,7 +8,7 @@
 namespace Performant\SchemaMarkup\Check;
 
 /**
- * Lookup tables for the checker (SPEC F1, F2). The property rules join this class with the Validator.
+ * Lookup tables and sentences for the checker (SPEC F1, F2). The property rules join this class with the Validator.
  */
 final class Rules {
 
@@ -70,6 +70,50 @@ final class Rules {
 		'Organization'      => 'https://developers.google.com/search/docs/appearance/structured-data/organization',
 		'Local business'    => 'https://developers.google.com/search/docs/appearance/structured-data/local-business',
 		'Breadcrumb'        => 'https://developers.google.com/search/docs/appearance/structured-data/breadcrumb',
+	);
+
+	/**
+	 * Google's general structured data guidelines, the "Learn more" of findings that are not about one kind.
+	 */
+	public const GUIDELINES = 'https://developers.google.com/search/docs/appearance/structured-data/sd-policies';
+
+	/**
+	 * Kind slug => the feature whose guide a kind's page finding links to.
+	 */
+	public const KIND_FEATURE = array(
+		'article'        => 'Article',
+		'product'        => 'product snippets',
+		'organization'   => 'Organization',
+		'local_business' => 'Local business',
+		'breadcrumb'     => 'Breadcrumb',
+	);
+
+	/**
+	 * The properties of each kind that must be shown on the page (SPEC F1, "Words used below").
+	 */
+	public const SHOWN = array(
+		'article'        => array( 'headline', 'author', 'image' ),
+		'product'        => array( 'name', 'brand' ),
+		'organization'   => array( 'name', 'telephone', 'email', 'address' ),
+		'local_business' => array( 'name', 'telephone', 'address' ),
+		'breadcrumb'     => array(),
+	);
+
+	/**
+	 * The codes of SPEC F2's "Findings that are not property rules".
+	 */
+	public const PAGE_CODES = array( 'unparsable', 'duplicate', 'not_shown_ours', 'not_shown', 'missing_item' );
+
+	/**
+	 * A page status => its severity (SPEC §9), so rows sort worst first.
+	 */
+	public const SEVERITY = array(
+		'failed'  => 5,
+		'error'   => 4,
+		'warning' => 3,
+		'unknown' => 2,
+		'none'    => 1,
+		'ok'      => 0,
 	);
 
 	/**
@@ -152,6 +196,68 @@ final class Rules {
 		}
 		/* translators: 1: property name, 2: Google feature, such as "product snippets", 3: the value found. */
 		return sprintf( __( '%1$s has a value Google can\'t use for %2$s: %3$s.', 'performant-schema-markup' ), $name, $feature, $value );
+	}
+
+	/**
+	 * The message of a page finding (SPEC F2, findings that are not property rules).
+	 *
+	 * @param string $code     One of PAGE_CODES.
+	 * @param string $property The property, for not_shown and not_shown_ours.
+	 */
+	public static function page_message( string $code, string $property = '' ): string {
+		switch ( $code ) {
+			case 'unparsable':
+				return __( 'A structured data block on this page isn\'t valid JSON, so search engines can\'t read it.', 'performant-schema-markup' );
+			case 'not_shown_ours':
+				/* translators: %s: property name. */
+				return sprintf( __( 'This plugin prints `%s` here, but it isn\'t shown on the page.', 'performant-schema-markup' ), $property );
+			case 'not_shown':
+				/* translators: %s: property name. */
+				return sprintf( __( '`%s` is in the structured data but isn\'t shown on the page. Google\'s guidelines say to mark up only what readers can see.', 'performant-schema-markup' ), $property );
+			case 'missing_item':
+				return __( 'This product page has no Product structured data. WooCommerce prints it only for a product that has a price or a rating.', 'performant-schema-markup' );
+		}
+		return '';
+	}
+
+	/**
+	 * The fix of a page finding. The duplicate's message is built by Validator, which knows the items.
+	 *
+	 * @param string $code   One of PAGE_CODES.
+	 * @param string $source Source slug, for not_shown; for duplicate, 'ours' when one of the items is ours.
+	 */
+	public static function page_fix( string $code, string $source = '' ): string {
+		switch ( $code ) {
+			case 'unparsable':
+				return __( 'Find the plugin or theme setting that prints it, and correct it or switch it off.', 'performant-schema-markup' );
+			case 'duplicate':
+				return 'ours' === $source
+					? __( 'Stop adding ours.', 'performant-schema-markup' )
+					: __( 'Switch one of them off in its own settings.', 'performant-schema-markup' );
+			case 'not_shown_ours':
+				return __( 'Show it on the page, or leave it out.', 'performant-schema-markup' );
+			case 'not_shown':
+				/* translators: %s: where the structured data comes from, such as "Yoast SEO". */
+				return sprintf( __( 'Show it on the page, or remove it in %s.', 'performant-schema-markup' ), self::SOURCES[ $source ] ?? self::SOURCES['other'] );
+			case 'missing_item':
+				return __( 'Give the product a price.', 'performant-schema-markup' );
+		}
+		return '';
+	}
+
+	/**
+	 * The note shown under a page status, or '' for a status that has none (SPEC F2, the status table).
+	 *
+	 * @param string $status Status slug.
+	 */
+	public static function status_note( string $status ): string {
+		if ( 'ok' === $status ) {
+			return __( 'Google decides whether to show a rich result. Meeting its requirements makes a page eligible; it is not a guarantee.', 'performant-schema-markup' );
+		}
+		if ( 'unknown' === $status ) {
+			return __( 'This version has no rules for these types.', 'performant-schema-markup' );
+		}
+		return '';
 	}
 
 	/**

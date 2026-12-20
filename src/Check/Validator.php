@@ -8,7 +8,8 @@
 namespace Performant\SchemaMarkup\Check;
 
 /**
- * Applies the property rules of rules.php to one item. Pure: no query, no request.
+ * Applies the property rules of rules.php to each item, and adds the page's own findings and
+ * status (unparsable, duplicate, not shown, missing item). Pure: no query, no request.
  */
 final class Validator {
 
@@ -21,6 +22,283 @@ final class Validator {
 	 * Objects read by their `url`, then their `contentUrl`.
 	 */
 	private const IMAGE_OBJECTS = array( 'image', 'logo' );
+
+	/**
+	 * The values two items of one kind are compared on, for a duplicate's "They disagree on".
+	 */
+	private const COMPARED = array( 'name', 'headline', 'offers.price', 'url' );
+
+	/**
+	 * Kinds that count as a duplicate only on a post's own row (object_id above 0).
+	 */
+	private const SINGULAR_KINDS = array( 'article', 'product' );
+
+	/**
+	 * One page's findings and status (SPEC F2).
+	 *
+	 * @param array<string, mixed> $page    Extractor::extract()'s result.
+	 * @param array<string, mixed> $context `object_id` (int), `is_product` (bool), `today` (YYYY-MM-DD, site time).
+	 * @return array{findings: array<int, array<string, mixed>>, status: string, note: string, severity: int, errors: int, warnings: int, kinds: string, not_checked: string[]}
+	 */
+	public static function page( array $page, array $context ): array {
+		$items    = array_values( is_array( $page['items'] ?? null ) ? $page['items'] : array() );
+		$findings = self::unparsable( is_array( $page['unparsable'] ?? null ) ? $page['unparsable'] : array() );
+		$added    = self::added_to( $items, is_array( $page['marker']['added'] ?? null ) ? $page['marker']['added'] : array() );
+		foreach ( $items as $index => $item ) {
+			array_push( $findings, ...self::item_findings( $item, $index, (string) ( $context['today'] ?? '' ) ) );
+			array_push( $findings, ...self::shown_findings( $item, $index, $added[ $index ] ?? array(), $page ) );
+		}
+		array_push( $findings, ...self::duplicates( $items, (int) ( $context['object_id'] ?? 0 ) ) );
+		if ( ! empty( $context['is_product'] ) && ! in_array( 'product', array_column( $items, 'kind' ), true ) ) {
+			$findings[] = self::page_finding( 'missing_item', 'warning', 'product' );
+		}
+		return self::summary( $findings, $items );
+	}
+
+	/**
+	 * One unparsable finding per block, quoting the block's start.
+	 *
+	 * @param array<int, mixed> $blocks The extractor's unparsable blocks (first 200 characters each).
+	 * @return array<int, array<string, mixed>>
+	 */
+	private static function unparsable( array $blocks ): array {
+		$out = array();
+		foreach ( $blocks as $block ) {
+			$out[] = self::page_finding( 'unparsable', 'error', '', array( 'value' => mb_substr( (string) $block, 0, 200 ) ) );
+		}
+		return $out;
+	}
+
+	/**
+	 * Which item received the properties the marker says we added: the first item of that kind
+	 * from another source (for `organization`, a `local_business` item counts, as in F5).
+	 *
+	 * @param array<int, array<string, mixed>> $items The page's items.
+	 * @param array<mixed>                     $added The marker's `added`: kind => property names.
+	 * @return array<int, string[]> Item index => property names we added to it.
+	 */
+	private static function added_to( array $items, array $added ): array {
+		$out = array();
+		foreach ( $added as $kind => $properties ) {
+			if ( ! is_array( $properties ) ) {
+				continue;
+			}
+			foreach ( $items as $index => $item ) {
+				$item_kind = $item['kind'] ?? '';
+				if ( 'ours' !== ( $item['source'] ?? '' ) && ( $item_kind === $kind || ( 'organization' === $kind && 'local_business' === $item_kind ) ) ) {
+					$out[ $index ] = array_merge( $out[ $index ] ?? array(), array_filter( $properties, 'is_string' ) );
+					break;
+				}
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The item's shown properties that have a value the page doesn't show: `not_shown_ours` for
+	 * what this plugin printed (an item of ours, or a property it added), `not_shown` otherwise.
+	 *
+	 * @param array<string, mixed> $item  The item.
+	 * @param int                  $index Its index.
+	 * @param string[]             $added Properties this plugin added to it.
+	 * @param array<string, mixed> $page  The page, for its text and images.
+	 * @return array<int, array<string, mixed>>
+	 */
+	private static function shown_findings( array $item, int $index, array $added, array $page ): array {
+		$kind   = (string) ( $item['kind'] ?? '' );
+		$source = (string) ( $item['source'] ?? 'other' );
+		$data   = is_array( $item['data'] ?? null ) ? $item['data'] : array();
+		$text   = (string) ( $page['text'] ?? '' );
+		$images = is_array( $page['images'] ?? null ) ? $page['images'] : array();
+		$out    = array();
+		foreach ( Rules::SHOWN[ $kind ] ?? array() as $property ) {
+			$value = $data[ $property ] ?? null;
+			if ( self::empty_value( is_string( $value ) ? trim( $value ) : $value ) || Visible::is_shown( $property, $value, $text, $images ) ) {
+				continue;
+			}
+			$ours  = 'ours' === $source || in_array( $property, $added, true );
+			$code  = $ours ? 'not_shown_ours' : 'not_shown';
+			$extra = array(
+				'item'       => $index,
+				'property'   => $property,
+				'message'    => Rules::page_message( $code, $property ),
+				'fix'        => Rules::page_fix( $code, $source ),
+				'learn_more' => Rules::GUIDELINES,
+			);
+			if ( $ours ) {
+				$extra['action'] = 'leave_it_out';
+			}
+			$out[] = self::page_finding( $code, $ours ? 'error' : 'warning', $kind, $extra );
+		}
+		return $out;
+	}
+
+	/**
+	 * One duplicate finding per kind that has more than one item where that counts, in kinds order.
+	 *
+	 * @param array<int, array<string, mixed>> $items     The page's items (same @id already merged).
+	 * @param int                              $object_id The row's object ID; 0 for the home page as latest posts.
+	 * @return array<int, array<string, mixed>>
+	 */
+	private static function duplicates( array $items, int $object_id ): array {
+		$out = array();
+		foreach ( array_keys( Rules::KINDS ) as $kind ) {
+			if ( 'breadcrumb' === $kind || ( $object_id < 1 && in_array( $kind, self::SINGULAR_KINDS, true ) ) ) {
+				continue;
+			}
+			$same = array_values( wp_list_filter( $items, array( 'kind' => $kind ) ) );
+			if ( count( $same ) > 1 ) {
+				$out[] = self::duplicate( $kind, $same );
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The duplicate finding for the items of one kind.
+	 *
+	 * @param string                           $kind Kind slug.
+	 * @param array<int, array<string, mixed>> $same Its items, in page order.
+	 * @return array<string, mixed>
+	 */
+	private static function duplicate( string $kind, array $same ): array {
+		$sources = array_values( array_unique( array_map( static fn( array $item ): string => (string) ( $item['source'] ?? 'other' ), $same ) ) );
+		$names   = array_map( static fn( string $source ): string => Rules::SOURCES[ $source ] ?? Rules::SOURCES['other'], $sources );
+		/* translators: 1: number of items, 2: kind, such as "Article", 3: where they come from, such as "Yoast SEO and Rank Math". */
+		$message = sprintf( __( 'This page has %1$d %2$s items, from %3$s.', 'performant-schema-markup' ), count( $same ), Rules::KINDS[ $kind ]['name'], self::join( $names ) );
+		$differ  = self::disagreements( $same );
+		if ( array() !== $differ ) {
+			$quoted = array_map( static fn( string $path ): string => '`' . $path . '`', $differ );
+			/* translators: %s: property names, such as "`headline` and `url`". */
+			$message .= ' ' . sprintf( __( 'They disagree on %s.', 'performant-schema-markup' ), self::join( $quoted ) );
+		}
+		$ours  = in_array( 'ours', $sources, true );
+		$extra = array(
+			'message' => $message,
+			'fix'     => Rules::page_fix( 'duplicate', $ours ? 'ours' : '' ),
+		);
+		if ( $ours ) {
+			$extra['action'] = 'stop_adding_ours';
+		}
+		return self::page_finding( 'duplicate', 'error', $kind, $extra );
+	}
+
+	/**
+	 * The compared properties on which the items hold different values; a value missing on one
+	 * item is not a disagreement.
+	 *
+	 * @param array<int, array<string, mixed>> $same Items of one kind.
+	 * @return string[]
+	 */
+	private static function disagreements( array $same ): array {
+		$out = array();
+		foreach ( self::COMPARED as $path ) {
+			$seen = array();
+			foreach ( $same as $item ) {
+				$data = is_array( $item['data'] ?? null ) ? $item['data'] : array();
+				foreach ( self::values( $data, $path ) as $value ) {
+					if ( ! self::empty_value( $value ) ) {
+						$seen[ Extractor::clean( is_scalar( $value ) ? (string) $value : (string) wp_json_encode( $value ) ) ] = true;
+						break;
+					}
+				}
+			}
+			if ( count( $seen ) > 1 ) {
+				$out[] = $path;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Words joined with ", " and a final " and ".
+	 *
+	 * @param string[] $words The words.
+	 */
+	private static function join( array $words ): string {
+		$last = (string) array_pop( $words );
+		if ( array() === $words ) {
+			return $last;
+		}
+		/* translators: 1: a list of names separated by commas, 2: the last name. */
+		return sprintf( __( '%1$s and %2$s', 'performant-schema-markup' ), implode( ', ', $words ), $last );
+	}
+
+	/**
+	 * A finding that is not a property rule, in the same shape as a rule's finding.
+	 *
+	 * @param string               $code  One of Rules::PAGE_CODES.
+	 * @param string               $level `error` or `warning`.
+	 * @param string               $kind  Kind slug, or '' for a block.
+	 * @param array<string, mixed> $extra Keys that differ from the defaults.
+	 * @return array<string, mixed>
+	 */
+	private static function page_finding( string $code, string $level, string $kind, array $extra = array() ): array {
+		$feature = Rules::KIND_FEATURE[ $kind ] ?? '';
+		$finding = array(
+			'code'       => $code,
+			'level'      => $level,
+			'kind'       => $kind,
+			'item'       => null,
+			'rule'       => '',
+			'property'   => '',
+			'message'    => Rules::page_message( $code ),
+			'fix'        => Rules::page_fix( $code ),
+			'learn_more' => Rules::FEATURES[ $feature ] ?? Rules::GUIDELINES,
+		);
+		return array_merge( $finding, $extra );
+	}
+
+	/**
+	 * The page's status, counts, kinds and unknown types from its findings and items.
+	 *
+	 * @param array<int, array<string, mixed>> $findings The findings, in order.
+	 * @param array<int, array<string, mixed>> $items    The page's items.
+	 * @return array{findings: array<int, array<string, mixed>>, status: string, note: string, severity: int, errors: int, warnings: int, kinds: string, not_checked: string[]}
+	 */
+	private static function summary( array $findings, array $items ): array {
+		$levels      = array_count_values( array_column( $findings, 'level' ) );
+		$found       = array_column( $items, 'kind' );
+		$kinds       = array_values( array_intersect( array_keys( Rules::KINDS ), $found ) );
+		$not_checked = array();
+		foreach ( $items as $item ) {
+			if ( '' === ( $item['kind'] ?? '' ) ) {
+				array_push( $not_checked, ...(array) ( $item['types'] ?? array() ) );
+			}
+		}
+		$status = self::status( $levels['error'] ?? 0, count( $findings ), array() !== $kinds, array() !== $items );
+		return array(
+			'findings'    => $findings,
+			'status'      => $status,
+			'note'        => Rules::status_note( $status ),
+			'severity'    => Rules::SEVERITY[ $status ],
+			'errors'      => $levels['error'] ?? 0,
+			'warnings'    => $levels['warning'] ?? 0,
+			'kinds'       => implode( ',', $kinds ),
+			'not_checked' => array_values( array_unique( $not_checked ) ),
+		);
+	}
+
+	/**
+	 * The first matching line of SPEC F2's status table, lines 2 to 6 (`failed` is the runner's).
+	 *
+	 * @param int  $errors    Findings of level error.
+	 * @param int  $findings  All findings.
+	 * @param bool $has_known Whether an item of a known kind is on the page.
+	 * @param bool $has_items Whether any item is on the page.
+	 */
+	private static function status( int $errors, int $findings, bool $has_known, bool $has_items ): string {
+		if ( $errors > 0 ) {
+			return 'error';
+		}
+		if ( $findings > 0 ) {
+			return 'warning';
+		}
+		if ( $has_known ) {
+			return 'ok';
+		}
+		return $has_items ? 'unknown' : 'none';
+	}
 
 	/**
 	 * The findings for one item of Extractor::extract()['items'].
