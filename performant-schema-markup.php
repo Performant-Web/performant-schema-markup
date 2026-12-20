@@ -37,3 +37,4 @@ Performant\SchemaMarkup\Autoloader::register( __DIR__ . '/src' );
 
 add_action( 'plugins_loaded', array( Performant\SchemaMarkup\Plugin::class, 'boot' ) );
 register_activation_hook( PERFSCHEMA_FILE, array( 'Performant\\SchemaMarkup\\Lifecycle', 'activate' ) );
+register_deactivation_hook( PERFSCHEMA_FILE, array( 'Performant\\SchemaMarkup\\Lifecycle', 'deactivate' ) );
