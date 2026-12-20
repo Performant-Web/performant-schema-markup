@@ -29,6 +29,7 @@ final class Plugin {
 		self::$booted = true;
 
 		Lifecycle::register();
+		Pages::register();
 		Output\Printer::register();
 
 		/**
