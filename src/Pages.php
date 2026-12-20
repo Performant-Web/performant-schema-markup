@@ -63,14 +63,14 @@ final class Pages {
 	 * @return array<string,mixed>|null
 	 */
 	public static function resolve( string $address ): ?array {
-		$bare = (string) preg_replace( '/[?#].*$/s', '', trim( $address ) );
-		$norm = static fn( string $u ): string => rtrim( (string) preg_replace( '#^https?://#i', '', $u ), '/' );
-		if ( '' !== $bare && strtolower( $norm( $bare ) ) === strtolower( $norm( home_url( '/' ) ) ) ) {
-			return self::home_entry();
-		}
-
+		// The post first: with plain permalinks a post's address is the home address plus `?p=`.
 		$id = (int) url_to_postid( trim( (string) preg_replace( '/#.*$/s', '', $address ) ) );
-		if ( $id <= 0 || ! self::eligible( $id ) ) {
+		if ( $id <= 0 ) {
+			$bare = (string) preg_replace( '/[?#].*$/s', '', trim( $address ) );
+			$norm = static fn( string $u ): string => rtrim( (string) preg_replace( '#^https?://#i', '', $u ), '/' );
+			return '' !== $bare && strtolower( $norm( $bare ) ) === strtolower( $norm( home_url( '/' ) ) ) ? self::home_entry() : null;
+		}
+		if ( ! self::eligible( $id ) ) {
 			return null;
 		}
 		if ( self::front_page_id() === $id ) {
