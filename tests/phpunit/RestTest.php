@@ -1,0 +1,187 @@
+<?php
+/**
+ * Tests for the REST routes (SPEC §9).
+ *
+ * @package Performant\SchemaMarkup
+ */
+
+namespace Performant\SchemaMarkup\Tests;
+
+use Performant\SchemaMarkup\Check\Fetcher;
+use Performant\SchemaMarkup\EventLog;
+use Performant\SchemaMarkup\Jobs;
+use Performant\SchemaMarkup\Jobs\CheckJob;
+use Performant\SchemaMarkup\Lifecycle;
+use Performant\SchemaMarkup\Rest;
+use WP_REST_Request;
+use WP_UnitTestCase;
+
+/**
+ * Covers Rest.
+ */
+class RestTest extends WP_UnitTestCase {
+
+	/**
+	 * Check requests made.
+	 *
+	 * @var string[]
+	 */
+	private array $requests = array();
+
+	public function set_up(): void {
+		global $wpdb, $wp_rest_server;
+		parent::set_up();
+		remove_filter( 'query', array( $this, '_create_temporary_tables' ) );
+		remove_filter( 'query', array( $this, '_drop_temporary_tables' ) );
+		$wpdb->query( 'DROP TABLE IF EXISTS `' . Lifecycle::table() . '`' ); // phpcs:ignore WordPress.DB
+		delete_option( 'perfschema_db_version' );
+		delete_option( 'perfschema_state' );
+		Lifecycle::ensure();
+		EventLog::reset();
+		Jobs::register(
+			'check',
+			array(
+				'callback'   => array( CheckJob::class, 'batch' ),
+				'time_limit' => 20,
+			)
+		);
+		Jobs::cancel( 'check' );
+		Fetcher::set_last( 0.0 );
+		$this->requests = array();
+		$body           = (string) file_get_contents( __DIR__ . '/../fixtures/html/product-no-image.html' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local fixture.
+		add_filter(
+			'pre_http_request',
+			function ( $pre, $args, $url ) use ( $body ) {
+				$this->requests[] = $url;
+				return array(
+					'headers'  => array(),
+					'body'     => $body,
+					'response' => array(
+						'code'    => 200,
+						'message' => '',
+					),
+					'cookies'  => array(),
+					'filename' => null,
+				);
+			},
+			10,
+			3
+		);
+		schemalab_seed();
+		$wp_rest_server = new \WP_REST_Server(); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- WordPress global.
+		do_action( 'rest_api_init' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- Core hook.
+	}
+
+	public function tear_down(): void {
+		global $wp_rest_server;
+		remove_all_filters( 'pre_http_request' );
+		Jobs::cancel( 'check' );
+		$wp_rest_server = null; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- WordPress global.
+		parent::tear_down();
+	}
+
+	/**
+	 * Dispatch a request.
+	 *
+	 * @param string               $method Method.
+	 * @param string               $route  Route under the namespace.
+	 * @param array<string, mixed> $params Parameters.
+	 */
+	private function call( string $method, string $route, array $params = array() ): \WP_REST_Response {
+		$request = new WP_REST_Request( $method, '/' . Rest::NAMESPACE . $route );
+		$request->set_query_params( $params );
+		return rest_do_request( $request );
+	}
+
+	/**
+	 * Every route, as method and path.
+	 *
+	 * @return array<int, array{string, string}>
+	 */
+	private function routes(): array {
+		return array(
+			array( 'POST', '/check' ),
+			array( 'POST', '/check/page' ),
+			array( 'POST', '/check/cancel' ),
+			array( 'GET', '/status' ),
+			array( 'GET', '/pages' ),
+		);
+	}
+
+	public function test_every_route_refuses_logged_out_and_subscribers(): void {
+		foreach ( $this->routes() as $r ) {
+			wp_set_current_user( 0 );
+			$this->assertSame( 401, $this->call( $r[0], $r[1], array( 'url' => home_url( '/' ) ) )->get_status(), $r[1] );
+			wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+			$this->assertSame( 403, $this->call( $r[0], $r[1], array( 'url' => home_url( '/' ) ) )->get_status(), $r[1] );
+		}
+	}
+
+	public function test_the_capability_filter_lets_an_editor_in(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$this->assertSame( 403, $this->call( 'GET', '/status' )->get_status() );
+		add_filter( 'perfschema_capability', static fn() => 'edit_posts' );
+		$this->assertSame( 200, $this->call( 'GET', '/status' )->get_status() );
+	}
+
+	public function test_start_is_202_then_busy_and_cancel_is_always_200(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->assertSame( 200, $this->call( 'POST', '/check/cancel' )->get_status() );
+		$first = $this->call( 'POST', '/check' );
+		$this->assertSame( 202, $first->get_status() );
+		$this->assertTrue( $first->get_data()['running'] );
+		$second = $this->call( 'POST', '/check' );
+		$this->assertSame( 409, $second->get_status() );
+		$this->assertSame( 'perfschema_busy', $second->get_data()['code'] );
+		$this->assertSame( 200, $this->call( 'POST', '/check/cancel' )->get_status() );
+		$this->assertFalse( $this->call( 'POST', '/check/cancel' )->get_data()['running'] );
+	}
+
+	public function test_status_runs_one_overdue_batch(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		add_filter( 'perfschema_max_urls', static fn() => 3 );
+		$this->call( 'POST', '/check' );
+		$this->assertSame( 200, $this->call( 'GET', '/status' )->get_status() );
+		$this->assertCount( 0, $this->requests, 'A fresh run is not overdue.' );
+
+		$job                  = get_option( 'perfschema_job_check' );
+		$job['last_progress'] = time() - 61;
+		update_option( 'perfschema_job_check', $job, false );
+		$data = $this->call( 'GET', '/status' )->get_data();
+		$this->assertGreaterThanOrEqual( 1, count( $this->requests ) );
+		$this->assertArrayHasKey( 'progress', $data );
+		$this->assertArrayHasKey( 'counts', $data );
+	}
+
+	public function test_check_page_refuses_what_is_not_a_page_and_checks_a_post(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$draft = self::factory()->post->create( array( 'post_status' => 'draft' ) );
+		$bad   = $this->call( 'POST', '/check/page', array( 'url' => add_query_arg( 'preview', 'true', get_permalink( $draft ) ) ) );
+		$this->assertSame( 400, $bad->get_status() );
+		$this->assertSame( 'perfschema_not_a_page', $bad->get_data()['code'] );
+		$this->assertSame( "That address isn't a published page of this site.", $bad->get_data()['message'] );
+		$this->assertCount( 0, $this->requests );
+
+		$post = self::factory()->post->create( array( 'post_status' => 'publish' ) );
+		$ok   = $this->call( 'POST', '/check/page', array( 'url' => get_permalink( $post ) ) );
+		$this->assertSame( 200, $ok->get_status() );
+		$this->assertIsArray( $ok->get_data()['detail'] );
+	}
+
+	public function test_pages_refuses_unknown_filters_and_lists_by_status(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->assertSame( 'perfschema_bad_status', $this->call( 'GET', '/pages', array( 'status' => 'bogus' ) )->get_data()['code'] );
+		$this->assertSame( 'perfschema_bad_post_type', $this->call( 'GET', '/pages', array( 'post_type' => 'nope' ) )->get_data()['code'] );
+		CheckJob::run_to_end();
+		$query = array(
+			'status' => 'error',
+			'page'   => 1,
+		);
+		$data  = $this->call( 'GET', '/pages', $query )->get_data();
+		$this->assertLessThanOrEqual( 20, count( $data['rows'] ) );
+		foreach ( $data['rows'] as $row ) {
+			$this->assertSame( 'error', $row['status'] );
+		}
+		$this->assertSame( 400, $this->call( 'GET', '/pages', array( 'page' => 0 ) )->get_status() );
+	}
+}
