@@ -31,4 +31,31 @@ class RulesTest extends WP_UnitTestCase {
 		$this->assertSame( 'organization', Rules::kind_of( array( 'Corporation' ) ) );
 		remove_filter( 'perfschema_type_map', $add );
 	}
+
+	public function test_every_rule_is_complete(): void {
+		$ids = array();
+		foreach ( Rules::all() as $rule ) {
+			$this->assertNotEmpty( $rule['id'] );
+			$ids[] = $rule['id'];
+			$this->assertNotSame( '', trim( (string) ( $rule['fix'] ?? '' ) ), $rule['id'] );
+			$this->assertArrayHasKey( $rule['feature'] ?? '', Rules::FEATURES, $rule['id'] );
+			$this->assertContains( $rule['test'], Rules::TESTS, $rule['id'] );
+			$this->assertContains( $rule['level'], array( 'error', 'warning' ), $rule['id'] );
+			$this->assertArrayHasKey( $rule['kind'], Rules::KINDS, $rule['id'] );
+			$this->assertNotEmpty( $rule['property'], $rule['id'] );
+			$this->assertFileExists( __DIR__ . '/../fixtures/html/rules/' . $rule['id'] . '.html' );
+		}
+		$this->assertSame( array_unique( $ids ), $ids );
+	}
+
+	public function test_every_kind_has_a_rule(): void {
+		foreach ( array_keys( Rules::KINDS ) as $kind ) {
+			$this->assertNotEmpty( Rules::for_kind( $kind ), $kind );
+		}
+	}
+
+	public function test_rules_promise_nothing(): void {
+		$text = (string) file_get_contents( dirname( __DIR__, 2 ) . '/src/data/rules.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local file.
+		$this->assertDoesNotMatchRegularExpression( '/guarantee|rank higher|boost|instant/i', $text );
+	}
 }
