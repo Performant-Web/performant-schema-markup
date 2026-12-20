@@ -1,0 +1,204 @@
+<?php
+/**
+ * One page from request to stored row, and the single check (SPEC F3).
+ *
+ * @package Performant\SchemaMarkup
+ */
+
+namespace Performant\SchemaMarkup\Check;
+
+use InvalidArgumentException;
+use Performant\SchemaMarkup\EventLog;
+use Performant\SchemaMarkup\Jobs;
+use Performant\SchemaMarkup\Pages;
+use WP_Error;
+
+/**
+ * Reads a page, produces its findings, sets its status and stores its row.
+ */
+final class Runner {
+
+	private const DETAIL_MAX   = 32768;
+	private const LOCATION_MAX = 200;
+	private const REDIRECTS    = array( 301, 302, 307, 308 );
+
+	/**
+	 * Check one inventory entry and store its row.
+	 *
+	 * @param array<string, mixed> $page  An entry of Pages::inventory() or Pages::resolve().
+	 * @param string               $token The check token.
+	 * @return array<string, mixed> The stored row.
+	 */
+	public static function check( array $page, string $token ): array {
+		$url = (string) ( $page['url'] ?? '' );
+		try {
+			$answer = Fetcher::fetch( $url, $token );
+		} catch ( InvalidArgumentException $e ) {
+			$answer = array(
+				'code'      => 0,
+				'body'      => '',
+				'truncated' => false,
+				'location'  => '',
+				'error'     => 'other',
+			);
+		}
+
+		$row = array(
+			'url'         => $url,
+			'url_hash'    => md5( $url ),
+			'object_type' => (string) ( $page['object_type'] ?? 'post' ),
+			'object_id'   => (int) ( $page['object_id'] ?? 0 ),
+			'post_type'   => (string) ( $page['post_type'] ?? '' ),
+			'modified'    => $page['modified'] ?? null,
+			'checked'     => gmdate( 'Y-m-d H:i:s' ),
+			'stale'       => 0,
+		);
+		$row = array_merge( $row, 200 === $answer['code'] ? self::read( $answer, $row ) : self::failed( $answer, $row['object_id'] ) );
+
+		Pages::save( $row );
+		return $row;
+	}
+
+	/**
+	 * Check the page an address stands for, with a new token.
+	 *
+	 * @param string $address What was typed or pressed.
+	 * @return array<string, mixed>|WP_Error The stored row, or why it was refused.
+	 */
+	public static function single( string $address ) {
+		if ( ! empty( Jobs::status( 'check' )['running'] ) ) {
+			return new WP_Error( 'perfschema_busy', __( 'A check is already running. Try again when it has finished.', 'performant-schema-markup' ), array( 'status' => 409 ) );
+		}
+		$page = Pages::resolve( $address );
+		if ( null === $page ) {
+			return new WP_Error( 'perfschema_not_a_page', __( "That address isn't a published page of this site.", 'performant-schema-markup' ), array( 'status' => 400 ) );
+		}
+		return self::check( $page, Fetcher::new_token() );
+	}
+
+	/**
+	 * Status, counts and detail of a page that answered 200.
+	 *
+	 * @param array<string, mixed> $answer Fetcher::fetch()'s result.
+	 * @param array<string, mixed> $row    The row so far.
+	 * @return array<string, mixed>
+	 */
+	private static function read( array $answer, array $row ): array {
+		$page   = Extractor::extract( (string) $answer['body'], ! empty( $answer['truncated'] ) );
+		$result = Validator::page(
+			$page,
+			array(
+				'object_id'  => $row['object_id'],
+				'is_product' => 'product' === $row['post_type'] && class_exists( 'WooCommerce' ),
+				'today'      => current_time( 'Y-m-d' ),
+			)
+		);
+		$detail = array(
+			'items'       => array_map( array( self::class, 'item_detail' ), $page['items'] ),
+			'findings'    => $result['findings'],
+			'notes'       => $page['notes'],
+			'marker'      => $page['marker'],
+			'not_checked' => $result['not_checked'],
+		);
+		return array(
+			'status'   => $result['status'],
+			'severity' => $result['severity'],
+			'errors'   => $result['errors'],
+			'warnings' => $result['warnings'],
+			'kinds'    => $result['kinds'],
+			'detail'   => self::fit( $detail ),
+		);
+	}
+
+	/**
+	 * What the row keeps of an item: names, not values.
+	 *
+	 * @param array<string, mixed> $item An extracted item.
+	 * @return array<string, mixed>
+	 */
+	private static function item_detail( array $item ): array {
+		$data = is_array( $item['data'] ?? null ) ? $item['data'] : array();
+		return array(
+			'types'      => $item['types'] ?? array(),
+			'id'         => $item['id'] ?? '',
+			'source'     => $item['source'] ?? '',
+			'kind'       => $item['kind'] ?? '',
+			'properties' => array_map( 'strval', array_keys( $data ) ),
+		);
+	}
+
+	/**
+	 * The columns of a page that could not be checked, and its event-log entry.
+	 *
+	 * @param array<string, mixed> $answer    Fetcher::fetch()'s result.
+	 * @param int                  $object_id The post ID, 0 for the home page.
+	 * @return array<string, mixed>
+	 */
+	private static function failed( array $answer, int $object_id ): array {
+		$code   = (int) $answer['code'];
+		$error  = 0 === $code ? ( '' === $answer['error'] ? 'other' : (string) $answer['error'] ) : '';
+		$reason = array(
+			'code'  => $code,
+			'error' => $error,
+		);
+		if ( in_array( $code, self::REDIRECTS, true ) ) {
+			$reason['location'] = mb_substr( (string) $answer['location'], 0, self::LOCATION_MAX );
+		}
+
+		$log = array( 'post_id' => $object_id );
+		if ( '' === $error ) {
+			$log['code'] = $code;
+		} else {
+			$log['error'] = $error;
+		}
+		EventLog::add( 'check_failed', $log );
+
+		return array(
+			'status'   => 'failed',
+			'severity' => Rules::SEVERITY['failed'],
+			'errors'   => 0,
+			'warnings' => 0,
+			'kinds'    => '',
+			'detail'   => array(
+				'items'       => array(),
+				'findings'    => array(),
+				'notes'       => array(),
+				'marker'      => array(),
+				'not_checked' => array(),
+				'failed'      => $reason,
+			),
+		);
+	}
+
+	/**
+	 * Keep the encoded detail within 32 KB: property lists go first, last item backward, then trailing findings.
+	 *
+	 * @param array<string, mixed> $detail The full detail.
+	 * @return array<string, mixed>
+	 */
+	public static function fit( array $detail ): array {
+		if ( self::fits( $detail ) ) {
+			return $detail;
+		}
+		for ( $i = count( $detail['items'] ) - 1; $i >= 0; $i-- ) {
+			unset( $detail['items'][ $i ]['properties'] );
+			if ( self::fits( $detail ) ) {
+				return $detail;
+			}
+		}
+		$detail['notes'][] = 'detail_cut';
+		while ( array() !== $detail['findings'] && ! self::fits( $detail ) ) {
+			array_pop( $detail['findings'] );
+		}
+		return $detail;
+	}
+
+	/**
+	 * Whether the detail's JSON is within the limit.
+	 *
+	 * @param array<string, mixed> $detail The detail.
+	 */
+	private static function fits( array $detail ): bool {
+		return strlen( (string) wp_json_encode( $detail ) ) <= self::DETAIL_MAX;
+	}
+}

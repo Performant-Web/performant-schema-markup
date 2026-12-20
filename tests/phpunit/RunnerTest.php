@@ -1,0 +1,255 @@
+<?php
+/**
+ * Tests for checking one page and the single check (SPEC F3).
+ *
+ * @package Performant\SchemaMarkup
+ */
+
+namespace Performant\SchemaMarkup\Tests;
+
+use Performant\SchemaMarkup\Check\Fetcher;
+use Performant\SchemaMarkup\Check\Runner;
+use Performant\SchemaMarkup\EventLog;
+use Performant\SchemaMarkup\Jobs;
+use Performant\SchemaMarkup\Lifecycle;
+use Performant\SchemaMarkup\Pages;
+use WP_Error;
+use WP_UnitTestCase;
+
+/**
+ * Covers Check\Runner.
+ */
+class RunnerTest extends WP_UnitTestCase {
+
+	/**
+	 * Addresses requested, in order.
+	 *
+	 * @var string[]
+	 */
+	private array $requests = array();
+
+	/**
+	 * What the next request answers: an array response or a WP_Error.
+	 *
+	 * @var array<string, mixed>|WP_Error
+	 */
+	private $answer = array();
+
+	public function set_up(): void {
+		global $wpdb;
+		parent::set_up();
+		// The suite turns CREATE TABLE into temporary tables: use the real one, emptied.
+		remove_filter( 'query', array( $this, '_create_temporary_tables' ) );
+		remove_filter( 'query', array( $this, '_drop_temporary_tables' ) );
+		$wpdb->query( 'DROP TABLE IF EXISTS `' . Lifecycle::table() . '`' ); // phpcs:ignore WordPress.DB
+		delete_option( 'perfschema_db_version' );
+		Lifecycle::ensure();
+		EventLog::reset();
+		Fetcher::set_last( 0.0 );
+		$this->requests = array();
+		$this->answer   = $this->html( 'product-no-image' );
+		add_filter(
+			'pre_http_request',
+			function ( $pre, $args, $url ) {
+				$this->requests[] = $url;
+				return $this->answer;
+			},
+			10,
+			3
+		);
+	}
+
+	public function tear_down(): void {
+		remove_all_filters( 'pre_http_request' );
+		Jobs::cancel( 'check' );
+		parent::tear_down();
+	}
+
+	/**
+	 * A 200 answer with a fixture's HTML.
+	 *
+	 * @param string $name Fixture under tests/fixtures/html, without .html.
+	 * @return array<string, mixed>
+	 */
+	private function html( string $name ): array {
+		$body = (string) file_get_contents( __DIR__ . '/../fixtures/html/' . $name . '.html' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local fixture.
+		return $this->response( 200, $body );
+	}
+
+	/**
+	 * A canned response.
+	 *
+	 * @param int                  $code    HTTP code.
+	 * @param string               $body    Body.
+	 * @param array<string,string> $headers Headers.
+	 * @return array<string, mixed>
+	 */
+	private function response( int $code, string $body = '', array $headers = array() ): array {
+		return array(
+			'headers'  => $headers,
+			'body'     => $body,
+			'response' => array(
+				'code'    => $code,
+				'message' => '',
+			),
+			'cookies'  => array(),
+			'filename' => null,
+		);
+	}
+
+	/**
+	 * A published post's inventory entry.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private function entry(): array {
+		$id = self::factory()->post->create();
+		return array(
+			'url'         => (string) get_permalink( $id ),
+			'object_type' => 'post',
+			'object_id'   => $id,
+			'post_type'   => 'post',
+			'modified'    => get_post_field( 'post_modified_gmt', $id ),
+			'sample'      => array(),
+		);
+	}
+
+	public function test_a_product_missing_its_image_is_stored_as_a_warning(): void {
+		global $wpdb;
+		$entry  = $this->entry();
+		$before = $wpdb->num_queries;
+		Runner::check( $entry, 'tok' );
+		$queries = $wpdb->num_queries - $before;
+
+		$row = Pages::get( $entry['url'] );
+		$this->assertNotNull( $row );
+		$this->assertSame( 'warning', $row['status'] );
+		$this->assertSame( 0, $row['errors'] );
+		$this->assertSame( 1, $row['warnings'] );
+		$this->assertSame( 'product', $row['kinds'] );
+		$this->assertSame( 0, $row['stale'] );
+		$this->assertSame( $entry['object_id'], $row['object_id'] );
+		$this->assertSame( 'missing_recommended', $row['detail']['findings'][0]['code'] );
+		$this->assertContains( 'offers', $row['detail']['items'][0]['properties'] );
+
+		$this->assertCount( 1, $this->requests );
+		$this->assertSame( wp_parse_url( home_url(), PHP_URL_HOST ), wp_parse_url( $this->requests[0], PHP_URL_HOST ) );
+		$this->assertStringContainsString( 'perfschema_check=tok', $this->requests[0] );
+		$this->assertLessThanOrEqual( 6, $queries );
+	}
+
+	public function test_a_404_is_failed_with_its_code(): void {
+		$this->answer = $this->response( 404 );
+		$entry        = $this->entry();
+		Runner::check( $entry, 'tok' );
+
+		$row = Pages::get( $entry['url'] );
+		$this->assertSame( 'failed', $row['status'] );
+		$this->assertSame( 5, $row['severity'] );
+		$this->assertSame( 404, $row['detail']['failed']['code'] );
+		$this->assertSame( '', $row['kinds'] );
+	}
+
+	public function test_a_redirect_is_failed_with_its_location_and_not_followed(): void {
+		$this->answer = $this->response( 301, '', array( 'location' => 'https://example.org/elsewhere/' ) );
+		$entry        = $this->entry();
+		Runner::check( $entry, 'tok' );
+
+		$row = Pages::get( $entry['url'] );
+		$this->assertSame( 'failed', $row['status'] );
+		$this->assertSame( 301, $row['detail']['failed']['code'] );
+		$this->assertSame( 'https://example.org/elsewhere/', $row['detail']['failed']['location'] );
+		$this->assertCount( 1, $this->requests );
+	}
+
+	public function test_a_timeout_is_failed_and_logged_without_an_address(): void {
+		$this->answer = new WP_Error( 'http_request_failed', 'cURL error 28: Operation timed out' );
+		$entry        = $this->entry();
+		Runner::check( $entry, 'tok' );
+		EventLog::flush();
+
+		$row = Pages::get( $entry['url'] );
+		$this->assertSame( 'failed', $row['status'] );
+		$this->assertSame( 0, $row['detail']['failed']['code'] );
+		$this->assertSame( 'timeout', $row['detail']['failed']['error'] );
+
+		$events = wp_list_filter( EventLog::recent( 10 ), array( 'type' => 'check_failed' ) );
+		$this->assertCount( 1, $events );
+		$event = array_values( $events )[0];
+		$this->assertSame( $entry['object_id'], $event['data']['post_id'] );
+		$this->assertSame( 'timeout', $event['data']['error'] );
+		$this->assertStringNotContainsString( (string) wp_parse_url( $entry['url'], PHP_URL_HOST ), (string) wp_json_encode( $event ) );
+	}
+
+	public function test_single_stores_one_row_under_the_permalink_and_updates_it(): void {
+		global $wpdb;
+		$entry = $this->entry();
+
+		$first = Runner::single( add_query_arg( 'utm_source', 'x', $entry['url'] ) );
+		$this->assertIsArray( $first );
+		$this->assertSame( $entry['url'], $first['url'] );
+
+		Fetcher::set_last( 0.0 );
+		$this->answer = $this->response( 404 );
+		Runner::single( $entry['url'] );
+
+		$table = Lifecycle::table();
+		$this->assertSame( 1, (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" ) ); // phpcs:ignore WordPress.DB
+		$this->assertSame( 'failed', Pages::get( $entry['url'] )['status'] );
+		$this->assertCount( 2, $this->requests );
+		$this->assertStringNotContainsString( 'utm_source', $this->requests[0] );
+	}
+
+	public function test_single_refuses_a_draft_preview_without_a_request(): void {
+		$id     = self::factory()->post->create( array( 'post_status' => 'draft' ) );
+		$result = Runner::single( get_preview_post_link( $id ) );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'perfschema_not_a_page', $result->get_error_code() );
+		$this->assertSame( 400, $result->get_error_data()['status'] );
+		$this->assertSame( array(), $this->requests );
+	}
+
+	public function test_single_is_refused_while_a_run_is_going(): void {
+		$entry = $this->entry();
+		Jobs::start( 'check' );
+		$result = Runner::single( $entry['url'] );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'perfschema_busy', $result->get_error_code() );
+		$this->assertSame( 409, $result->get_error_data()['status'] );
+		$this->assertSame( array(), $this->requests );
+	}
+
+	public function test_a_detail_of_50_items_with_long_property_lists_fits_32_kb(): void {
+		$items = array();
+		for ( $i = 0; $i < 50; $i++ ) {
+			$items[] = array(
+				'types'      => array( 'Thing' ),
+				'id'         => 'https://example.org/#thing-' . $i,
+				'source'     => 'other',
+				'kind'       => '',
+				'properties' => array_map( static fn( int $n ): string => 'aVeryLongPropertyName' . $n, range( 1, 60 ) ),
+			);
+		}
+		$finding  = array(
+			'code'  => 'invalid_value',
+			'value' => str_repeat( 'v', 200 ),
+		);
+		$findings = array_fill( 0, 200, $finding );
+		$detail   = Runner::fit(
+			array(
+				'items'       => $items,
+				'findings'    => $findings,
+				'notes'       => array(),
+				'marker'      => array(),
+				'not_checked' => array( 'Thing' ),
+			)
+		);
+
+		$this->assertLessThanOrEqual( 32768, strlen( (string) wp_json_encode( $detail ) ) );
+		$this->assertCount( 50, $detail['items'] );
+		$this->assertContains( 'detail_cut', $detail['notes'] );
+		$this->assertNotEmpty( $detail['findings'] );
+	}
+}
