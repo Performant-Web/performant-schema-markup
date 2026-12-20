@@ -31,6 +31,13 @@ final class Plugin {
 		Lifecycle::register();
 		Pages::register();
 		Output\Printer::register();
+		Jobs::register(
+			'check',
+			array(
+				'callback'   => array( Jobs\CheckJob::class, 'batch' ),
+				'time_limit' => 20,
+			)
+		);
 
 		/**
 		 * Fires once the plugin has booted.
