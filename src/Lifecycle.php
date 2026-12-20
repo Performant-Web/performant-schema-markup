@@ -160,7 +160,7 @@ final class Lifecycle {
 	}
 
 	/**
-	 * Create the table when the version is missing or the last creation failed.
+	 * Create the table when the version is missing, the last creation failed or the table was dropped.
 	 *
 	 * @return bool Whether the table exists.
 	 */
@@ -168,7 +168,8 @@ final class Lifecycle {
 		if ( self::DB_VERSION === (string) get_option( self::VERSION_OPTION ) && self::table_exists() ) {
 			return true;
 		}
-		self::run_migrations( (string) get_option( self::VERSION_OPTION, '0' ) );
+		// Every migration again: a missing table with a current version (dropped, restored without tables) would skip them all. They are idempotent.
+		self::run_migrations( '0' );
 		return self::table_exists();
 	}
 

@@ -98,6 +98,18 @@ class LifecycleTest extends WP_UnitTestCase {
 		$this->assertTrue( Lifecycle::ensure() );
 	}
 
+	public function test_ensure_recreates_a_dropped_table_when_the_version_is_current(): void {
+		global $wpdb;
+		Lifecycle::activate();
+		$wpdb->query( 'DROP TABLE `' . Lifecycle::table() . '`' ); // phpcs:ignore WordPress.DB
+		$this->assertSame( '1', get_option( 'perfschema_db_version' ) );
+
+		$this->assertTrue( Lifecycle::ensure() );
+		$indexes = array_unique( $wpdb->get_col( 'SHOW INDEX FROM `' . Lifecycle::table() . '`', 2 ) ); // phpcs:ignore WordPress.DB
+		$this->assertCount( 6, $indexes ); // PRIMARY plus the five named indexes.
+		$this->assertSame( '1', get_option( 'perfschema_db_version' ) );
+	}
+
 	public function test_activation_makes_no_http_request(): void {
 		add_filter(
 			'pre_http_request',
