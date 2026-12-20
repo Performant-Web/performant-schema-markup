@@ -5,6 +5,7 @@
 		"schema & structured data for wp & amp"
 	],
 	"allowedHosts": [
-		"developers.google.com"
+		"developers.google.com",
+		"search.google.com"
 	]
 }
