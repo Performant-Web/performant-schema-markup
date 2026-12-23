@@ -1,6 +1,6 @@
 <?php
 /**
- * Builds our own Organization and Article items (SPEC §8 F5, §9).
+ * Builds our own Organization and Article items and the Product brand (SPEC §8 F5, §9).
  *
  * @package Performant\SchemaMarkup
  */
@@ -10,7 +10,7 @@ namespace Performant\SchemaMarkup\Output;
 use Performant\SchemaMarkup\Settings;
 
 /**
- * Makes the two whole items, runs the developer filters, then drops the left-out properties.
+ * Makes the two whole items and the brand, runs the developer filters, then drops the left-out properties.
  * It prints and merges nothing; no HTTP request.
  */
 final class Builder {
@@ -61,6 +61,48 @@ final class Builder {
 			return array();
 		}
 		return $apply_left_out ? self::without_left_out( 'article', $item, 'headline' ) : $item;
+	}
+
+	/**
+	 * The brand to complete WooCommerce's Product with, or an empty array.
+	 *
+	 * @param \WC_Product $product        The product.
+	 * @param bool        $apply_left_out False for the "shown" answers, which ignore the left-out list (F4).
+	 * @return array<string,mixed>
+	 */
+	public static function product_brand( \WC_Product $product, bool $apply_left_out = true ): array {
+		if ( $apply_left_out && isset( Settings::left_out( 'product' )['brand'] ) ) {
+			return array();
+		}
+		$name = apply_filters( 'perfschema_product_brand', self::brand_name( $product->get_id() ), $product ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Our prefix.
+		if ( ! is_string( $name ) || '' === $name ) {
+			return array();
+		}
+		return array(
+			'brand' => array(
+				'@type' => 'Brand',
+				'name'  => $name,
+			),
+		);
+	}
+
+	/**
+	 * The name of the product's first brand term by name (natural, case-insensitive), or ''.
+	 *
+	 * @param int $product_id The product ID.
+	 */
+	private static function brand_name( int $product_id ): string {
+		if ( ! taxonomy_exists( 'product_brand' ) ) {
+			return '';
+		}
+		// The object term cache: no query when the page already loaded the product's brands.
+		$terms = get_the_terms( $product_id, 'product_brand' );
+		if ( ! is_array( $terms ) || array() === $terms ) {
+			return '';
+		}
+		$names = array_map( static fn( \WP_Term $term ): string => $term->name, $terms );
+		usort( $names, 'strnatcasecmp' );
+		return html_entity_decode( $names[0], ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 	}
 
 	/**

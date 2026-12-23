@@ -44,6 +44,7 @@ class BuilderTest extends WP_UnitTestCase {
 	public function tear_down(): void {
 		remove_all_filters( 'perfschema_article' );
 		remove_all_filters( 'perfschema_organization' );
+		remove_all_filters( 'perfschema_product_brand' );
 		Builder::reset();
 		parent::tear_down();
 	}
@@ -144,5 +145,55 @@ class BuilderTest extends WP_UnitTestCase {
 		$this->assertArrayNotHasKey( 'wordCount', Builder::article( $post ) );
 		add_filter( 'perfschema_article', '__return_empty_array', 20 );
 		$this->assertSame( array(), Builder::article( $post ) );
+	}
+
+	private function branded( array $brands ): \WC_Product {
+		if ( ! class_exists( 'WooCommerce' ) ) {
+			$this->markTestSkipped( 'WooCommerce is not active.' );
+		}
+		$product = new \WC_Product_Simple();
+		$product->set_name( 'Lab coat' );
+		$product->save();
+		wp_set_object_terms( $product->get_id(), $brands, 'product_brand' );
+		return $product;
+	}
+
+	public function test_product_brand_is_the_first_name_in_one_query_of_ours(): void {
+		$product = $this->branded( array( 'Zeta', 'alpha', 'Ben & Co' ) );
+		$brand   = array(
+			'brand' => array(
+				'@type' => 'Brand',
+				'name'  => 'alpha',
+			),
+		);
+		Settings::get();
+		clean_object_term_cache( $product->get_id(), 'product' );
+		$lookups = 0;
+		$count   = static function ( $sql ) use ( &$lookups ) {
+			$lookups += false !== strpos( (string) $sql, 'term_relationships' ) ? 1 : 0;
+			return $sql;
+		};
+		add_filter( 'query', $count );
+		// Not loaded yet: one lookup of the product's brands (the rest is the term cache filling, WordPress's and WooCommerce's).
+		$this->assertSame( $brand, Builder::product_brand( $product ) );
+		remove_filter( 'query', $count );
+		$this->assertSame( 1, $lookups );
+		// Already loaded, as on the product page: no query at all.
+		$queries = get_num_queries();
+		$this->assertSame( $brand, Builder::product_brand( $product ) );
+		$this->assertSame( 0, get_num_queries() - $queries );
+	}
+
+	public function test_product_brand_none_filter_and_left_out(): void {
+		$this->assertSame( array(), Builder::product_brand( $this->branded( array() ) ) );
+		$product = $this->branded( array( 'Ben & Co' ) );
+		$this->assertSame( 'Ben & Co', Builder::product_brand( $product )['brand']['name'] );
+		Settings::set_left_out( 'product', 'brand', 'found' );
+		$this->assertSame( array(), Builder::product_brand( $product ) );
+		$this->assertSame( 'Ben & Co', Builder::product_brand( $product, false )['brand']['name'] );
+		add_filter( 'perfschema_product_brand', '__return_empty_string' );
+		$this->assertSame( array(), Builder::product_brand( $product, false ) );
+		add_filter( 'perfschema_product_brand', '__return_false', 20 );
+		$this->assertSame( array(), Builder::product_brand( $product, false ) );
 	}
 }
