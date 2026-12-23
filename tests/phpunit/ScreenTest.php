@@ -11,6 +11,7 @@ use Performant\SchemaMarkup\Admin\Screen;
 use Performant\SchemaMarkup\Check\Rules;
 use Performant\SchemaMarkup\Lifecycle;
 use Performant\SchemaMarkup\Pages;
+use Performant\SchemaMarkup\Status;
 use WP_UnitTestCase;
 
 /**
@@ -177,5 +178,20 @@ class ScreenTest extends WP_UnitTestCase {
 		}
 		Screen::enqueue( Screen::HOOK );
 		$this->assertTrue( wp_script_is( 'perfschema-screen', 'enqueued' ) );
+	}
+
+	public function test_the_foot_box_holds_the_diagnostics_within_10_queries(): void {
+		global $wpdb;
+		for ( $i = 1; $i <= 500; $i++ ) {
+			$this->row( 'ok', $i );
+		}
+		$this->render();
+		$before = $wpdb->num_queries;
+		$html   = $this->render();
+		$this->assertLessThanOrEqual( 10, $wpdb->num_queries - $before );
+		$this->assertStringContainsString( '<textarea readonly rows="12"', $html );
+		$this->assertStringContainsString( 'aria-label="Diagnostics"', $html );
+		$this->assertStringContainsString( esc_textarea( Status::diagnostics() ), $html );
+		$this->assertStringContainsString( 'data-perfschema-copy-diagnostics hidden', $html );
 	}
 }

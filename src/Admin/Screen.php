@@ -106,16 +106,17 @@ final class Screen {
 			_prime_post_caches( $ids, false, false );
 		}
 		return array(
-			'header'   => Status::header(),
-			'progress' => CheckJob::progress(),
-			'counts'   => $counts,
-			'filter'   => $filter,
-			'list'     => $list,
-			'ran'      => is_array( $state ) && ( ! empty( $state['last_run'] ) || array_sum( $counts ) > 0 ),
-			'types'    => self::post_types(),
-			'tab'      => self::tab(),
-			'settings' => Settings::get(),
-			'plan'     => is_array( $state ) && is_array( $state['plan'] ?? null ) ? $state['plan'] : array(),
+			'header'      => Status::header(),
+			'progress'    => CheckJob::progress(),
+			'counts'      => $counts,
+			'filter'      => $filter,
+			'list'        => $list,
+			'ran'         => is_array( $state ) && ( ! empty( $state['last_run'] ) || array_sum( $counts ) > 0 ),
+			'types'       => self::post_types(),
+			'diagnostics' => Status::diagnostics(),
+			'tab'         => self::tab(),
+			'settings'    => Settings::get(),
+			'plan'        => is_array( $state ) && is_array( $state['plan'] ?? null ) ? $state['plan'] : array(),
 		);
 	}
 

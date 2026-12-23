@@ -182,6 +182,7 @@ final class CheckJob {
 					'total'       => (int) $state['total'],
 					'checked'     => count( $pages ),
 					'counts'      => $counts,
+					'codes'       => Pages::finding_codes(),
 					'rules_date'  => Rules::DATE,
 					'marker_seen' => ! empty( $state['marker'] ),
 				)

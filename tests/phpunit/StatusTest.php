@@ -262,4 +262,90 @@ class StatusTest extends WP_UnitTestCase {
 		}
 		$this->assertDoesNotMatchRegularExpression( '/\b(rank higher|boost|instant)\b/i', (string) Status::progress_line( array( 'stuck' => true ) ) );
 	}
+
+	/**
+	 * A finished run with the organisation details filled.
+	 */
+	private function finished_site(): void {
+		update_option(
+			'perfschema_organization',
+			array(
+				'name'           => 'Secret Org Name',
+				'telephone'      => '+1 555 0100 999',
+				'email'          => 'owner-secret@example.org',
+				'street_address' => '12 Hidden Street',
+				'same_as'        => array( 'https://social.example/secret-profile' ),
+				'logo'           => array( 'url' => 'https://cdn.example/secret-logo.png' ),
+			),
+			false
+		);
+		$this->rows( 'error', 1 );
+		update_option(
+			'perfschema_state',
+			array(
+				'last_run'    => self::LAST_RUN,
+				'total'       => 7,
+				'checked'     => 7,
+				'counts'      => Pages::counts(),
+				'codes'       => array( 'duplicate' => 1 ),
+				'marker_seen' => true,
+				'plan'        => array(
+					'article' => array(
+						'plan'    => 'complete',
+						'reason'  => 'known',
+						'sources' => array( 'yoast' ),
+					),
+				),
+			),
+			false
+		);
+	}
+
+	public function test_diagnostics_hold_the_fields_and_no_private_values(): void {
+		$this->finished_site();
+		$text   = Status::diagnostics();
+		$labels = array( 'Plugin version:', 'WordPress:', 'PHP:', 'Database:', 'Web server:', 'Multisite:', 'Home URL:', 'Theme:', 'Active plugins:', 'Job runner:', 'DISABLE_WP_CRON:', 'Switched on:', 'Kind article:', 'Article types:', 'Left out: article:', 'Plan: article: complete, known, sources: yoast', 'Organisation fields filled: name, logo, same_as, telephone, email, street_address', 'Pages per status:', 'Finding codes (last finished check run): duplicate=1', 'Rules date: ' . \Performant\SchemaMarkup\Check\Rules::DATE, 'Last check (UTC): 2025-12-06', 'Cap (perfschema_max_urls): 500', 'Total eligible pages: 7', 'Last check saw the marker: yes', 'Status header:', 'Event log' );
+		$last   = -1;
+		foreach ( $labels as $label ) {
+			$at = strpos( $text, $label );
+			$this->assertNotFalse( $at, $label );
+			$this->assertGreaterThan( $last, $at, $label );
+			$last = $at;
+		}
+		foreach ( array( 'Secret', '555', 'owner-secret', 'Hidden Street', 'social.example', 'cdn.example', '/status-' ) as $private ) {
+			$this->assertStringNotContainsString( $private, $text );
+		}
+		preg_match_all( '#https?://\S*#', $text, $m );
+		$home = wp_parse_url( home_url() );
+		$this->assertSame( array( $home['scheme'] . '://' . $home['host'] ), $m[0] );
+	}
+
+	public function test_diagnostics_before_any_check(): void {
+		$text = Status::diagnostics();
+		$this->assertStringContainsString( 'Last check (UTC): not checked yet', $text );
+		$this->assertStringContainsString( 'Pages per status: not checked yet', $text );
+		$this->assertStringContainsString( 'Plan: article: not computed', $text );
+	}
+
+	public function test_site_health_has_the_same_values_and_makes_no_request(): void {
+		$this->finished_site();
+		$calls = 0;
+		add_filter(
+			'pre_http_request',
+			static function ( $pre ) use ( &$calls ) {
+				++$calls;
+				return $pre;
+			}
+		);
+		$info = apply_filters( 'debug_information', array() ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- WordPress's own hook.
+		$text = Status::diagnostics();
+		$this->assertSame( 0, $calls );
+		$section = $info['performant-schema-markup'];
+		$this->assertSame( 'Performant Schema Markup', $section['label'] );
+		foreach ( $section['fields'] as $field ) {
+			$this->assertFalse( $field['private'] );
+			$value = str_replace( "\n", "\n  ", $field['value'] );
+			$this->assertTrue( str_contains( $text, $field['label'] ) && str_contains( $text, $value ), $field['label'] );
+		}
+	}
 }

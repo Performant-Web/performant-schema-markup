@@ -40,6 +40,23 @@ final class Status {
 	}
 
 	/**
+	 * The Copy diagnostics text (F7, CORE C8).
+	 */
+	public static function diagnostics(): string {
+		return Diagnostics::text();
+	}
+
+	/**
+	 * Add our section to Site Health → Info.
+	 *
+	 * @param array<string, mixed> $info The debug information.
+	 * @return array<string, mixed>
+	 */
+	public static function site_health( array $info ): array {
+		return Diagnostics::site_health( $info );
+	}
+
+	/**
 	 * The line under the header while a run is stuck, or null.
 	 *
 	 * @param array<string, mixed> $progress CheckJob::progress().

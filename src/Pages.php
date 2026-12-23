@@ -173,7 +173,8 @@ final class Pages {
 		$gone  = array();
 		$last  = 0;
 		$size  = 0;
-		do {
+		$more  = true;
+		while ( $more ) {
 			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT id, url_hash FROM {$table} WHERE id > %d ORDER BY id ASC LIMIT 500", $last ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Our table.
 			$size = count( (array) $rows );
 			foreach ( (array) $rows as $row ) {
@@ -236,6 +237,35 @@ final class Pages {
 			}
 		}
 		return $counts;
+	}
+
+	/**
+	 * Rows' findings per code, read in pages of 100 rows by id.
+	 *
+	 * @return array<string,int> code => number of findings.
+	 */
+	public static function finding_codes(): array {
+		global $wpdb;
+		$table = Lifecycle::table();
+		$codes = array();
+		$after = 0;
+		$more  = true;
+		while ( $more ) {
+			$rows = (array) $wpdb->get_results( $wpdb->prepare( "SELECT id, detail FROM {$table} WHERE id > %d ORDER BY id ASC LIMIT 100", $after ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Our table, 100 rows a page.
+			foreach ( $rows as $row ) {
+				$after   = (int) $row['id'];
+				$decoded = json_decode( (string) $row['detail'], true );
+				foreach ( (array) ( $decoded['findings'] ?? array() ) as $finding ) {
+					$code = is_array( $finding ) ? (string) ( $finding['code'] ?? '' ) : '';
+					if ( '' !== $code ) {
+						$codes[ $code ] = ( $codes[ $code ] ?? 0 ) + 1;
+					}
+				}
+			}
+			$more = 100 === count( $rows );
+		}
+		ksort( $codes );
+		return $codes;
 	}
 
 	/**

@@ -31,6 +31,7 @@ final class Plugin {
 		Lifecycle::register();
 		Pages::register();
 		Rest::register();
+		add_filter( 'debug_information', array( Status::class, 'site_health' ) );
 		Admin\Screen::register();
 		Output\Printer::register();
 		Cli::register();
