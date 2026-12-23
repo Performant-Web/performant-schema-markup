@@ -83,7 +83,7 @@ final class Status {
 	 *
 	 * @return array{kind: string, n: int}|null
 	 */
-	private static function duplicate_ours(): ?array {
+	public static function duplicate_ours(): ?array {
 		global $wpdb;
 		$table   = Lifecycle::table();
 		$details = $wpdb->get_col( "SELECT detail FROM {$table} WHERE status = 'error' AND detail LIKE '%stop_adding_ours%'" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Our table, at most 500 rows (the cap).
