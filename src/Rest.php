@@ -67,6 +67,22 @@ final class Rest {
 				'permission_callback' => $can,
 			)
 		);
+		foreach ( array(
+			'/enable'       => 'enable',
+			'/disable'      => 'disable',
+			'/settings'     => 'settings',
+			'/organization' => 'organization',
+		) as $path => $method ) {
+			register_rest_route(
+				self::NAMESPACE,
+				$path,
+				array(
+					'methods'             => WP_REST_Server::CREATABLE,
+					'callback'            => array( self::class, $method ),
+					'permission_callback' => $can,
+				)
+			);
+		}
 		register_rest_route(
 			self::NAMESPACE,
 			'/status',
@@ -192,6 +208,208 @@ final class Rest {
 				'pages' => (int) ceil( $result['count'] / Pages::PER_PAGE ),
 			),
 			200
+		);
+	}
+
+	/**
+	 * POST /enable: Switch on.
+	 *
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function enable() {
+		$done = Plan::switch_on();
+		if ( is_wp_error( $done ) ) {
+			return $done;
+		}
+		Pages::mark_site_stale( 'settings' );
+		return self::answer();
+	}
+
+	/**
+	 * POST /disable: Switch everything off.
+	 */
+	public static function disable(): WP_REST_Response {
+		Plan::switch_off();
+		Pages::mark_site_stale( 'settings' );
+		return self::answer();
+	}
+
+	/**
+	 * POST /settings: validate everything, then write.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function settings( WP_REST_Request $request ) {
+		$params = $request->get_params();
+		$error  = self::settings_error( $params );
+		if ( null !== $error ) {
+			return $error;
+		}
+		$changed = false;
+		foreach ( (array) ( $params['kinds'] ?? array() ) as $kind => $on ) {
+			Settings::set_kind( (string) $kind, self::truthy( $on ) );
+			$changed = true;
+		}
+		foreach ( (array) ( $params['article_types'] ?? array() ) as $type => $value ) {
+			Settings::set_article_type( (string) $type, '' === $value ? null : (string) $value );
+			$changed = true;
+		}
+		if ( isset( $params['leave_it_out'] ) ) {
+			Plan::leave_out( (string) $params['leave_it_out']['kind'], (string) $params['leave_it_out']['property'] );
+			$changed = true;
+		}
+		if ( isset( $params['add_it_again'] ) ) {
+			Plan::add_again( (string) $params['add_it_again']['kind'], (string) $params['add_it_again']['property'] );
+			$changed = true;
+		}
+		if ( isset( $params['stop_adding_ours'] ) ) {
+			Settings::set_kind( (string) $params['stop_adding_ours'], false );
+			$changed = true;
+		}
+		self::write_state_flags( $params );
+		if ( $changed ) {
+			Pages::mark_site_stale( 'settings' );
+		}
+		return self::answer();
+	}
+
+	/**
+	 * Store the settings that change nothing a check would see.
+	 *
+	 * @param array<string, mixed> $params The request's parameters.
+	 */
+	private static function write_state_flags( array $params ): void {
+		$state = get_option( 'perfschema_state', array() );
+		$state = is_array( $state ) ? $state : array();
+		if ( isset( $params['keep_off'] ) && self::truthy( $params['keep_off'] ) ) {
+			$state['keep_off'] = 1;
+		}
+		if ( isset( $params['ok'] ) && self::truthy( $params['ok'] ) ) {
+			$state['switched_off'] = array();
+		}
+		update_option( 'perfschema_state', $state, false );
+		if ( isset( $params['keep_data'] ) ) {
+			update_option( 'perfschema_keep_data', self::truthy( $params['keep_data'] ) ? 1 : 0, false );
+		}
+	}
+
+	/**
+	 * The first 400 or 409 the /settings parameters earn, or null.
+	 *
+	 * @param array<string, mixed> $params The request's parameters.
+	 */
+	private static function settings_error( array $params ): ?WP_Error {
+		$current = Settings::get();
+		if ( isset( $params['kinds'] ) ) {
+			if ( ! is_array( $params['kinds'] ) ) {
+				return self::invalid( 'kinds' );
+			}
+			foreach ( $params['kinds'] as $kind => $on ) {
+				if ( ! in_array( (string) $kind, Settings::KINDS, true ) ) {
+					return self::invalid( 'kinds' );
+				}
+				if ( self::truthy( $on ) && empty( $current['kinds'][ $kind ] ) ) {
+					$allowed = Plan::can_turn_on( (string) $kind );
+					if ( is_wp_error( $allowed ) ) {
+						return $allowed;
+					}
+				}
+			}
+		}
+		if ( isset( $params['article_types'] ) ) {
+			if ( ! is_array( $params['article_types'] ) ) {
+				return self::invalid( 'article_types' );
+			}
+			foreach ( $params['article_types'] as $type => $value ) {
+				$problem = is_string( $value ) ? Settings::article_type_problem( (string) $type, '' === $value ? null : $value ) : self::invalid( 'article_types' );
+				if ( null !== $problem ) {
+					return $problem;
+				}
+			}
+		}
+		foreach ( array( 'leave_it_out', 'add_it_again' ) as $field ) {
+			if ( isset( $params[ $field ] ) ) {
+				$pair  = $params[ $field ];
+				$error = is_array( $pair ) && isset( $pair['kind'], $pair['property'] ) ? Plan::invalid( (string) $pair['kind'], (string) $pair['property'] ) : self::invalid( $field );
+				if ( null !== $error ) {
+					return $error;
+				}
+			}
+		}
+		if ( isset( $params['stop_adding_ours'] ) && ! in_array( $params['stop_adding_ours'], Settings::KINDS, true ) ) {
+			return self::invalid( 'stop_adding_ours' );
+		}
+		return null;
+	}
+
+	/**
+	 * POST /organization: save the details, then recheck the home page.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function organization( WP_REST_Request $request ) {
+		$saved = Settings::save_organization( $request->get_params() );
+		if ( is_wp_error( $saved ) ) {
+			return $saved;
+		}
+		Pages::mark_site_stale( 'settings' );
+		$row = Runner::single( home_url( '/' ) );
+		if ( is_wp_error( $row ) ) {
+			$message = 'perfschema_busy' === $row->get_error_code()
+				? __( 'Saved. The home page was not rechecked because a check is running; the new details are added after the next check.', 'performant-schema-markup' )
+				: __( 'Saved. The home page could not be rechecked; the new details are added after the next check.', 'performant-schema-markup' );
+		} else {
+			$message = __( 'Saved.', 'performant-schema-markup' );
+		}
+		return new WP_REST_Response(
+			array(
+				'organization' => Settings::organization(),
+				'left_out'     => Settings::left_out( 'organization' ),
+				'rechecked'    => ! is_wp_error( $row ),
+				'message'      => $message,
+			),
+			200
+		);
+	}
+
+	/**
+	 * A request value as a bool ("false" and "0" are false).
+	 *
+	 * @param mixed $value The value.
+	 */
+	private static function truthy( $value ): bool {
+		return rest_sanitize_boolean( is_scalar( $value ) ? (string) $value : '' );
+	}
+
+	/**
+	 * The answer of the settings routes.
+	 */
+	private static function answer(): WP_REST_Response {
+		return new WP_REST_Response(
+			array(
+				'settings' => Settings::get(),
+				'plan'     => Plan::stored(),
+				'header'   => Status::header(),
+			),
+			200
+		);
+	}
+
+	/**
+	 * A 400 naming the field.
+	 *
+	 * @param string $field Field name.
+	 */
+	private static function invalid( string $field ): WP_Error {
+		return new WP_Error(
+			'perfschema_invalid_field',
+			__( 'That value is not valid.', 'performant-schema-markup' ),
+			array(
+				'status' => 400,
+				'field'  => $field,
+			)
 		);
 	}
 }

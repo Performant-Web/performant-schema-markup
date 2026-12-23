@@ -204,10 +204,17 @@ class PagesStaleTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_later_reason_replaces_an_earlier_one(): void {
+		Pages::mark_site_stale( 'settings' );
+		Pages::mark_site_stale( 'plugins' );
+
+		$this->assertSame( 'plugins', Pages::site_stale()['reason'] );
+	}
+
+	public function test_settings_never_replace_a_reason_from_outside(): void {
 		Pages::mark_site_stale( 'plugins' );
 		Pages::mark_site_stale( 'settings' );
 
-		$this->assertSame( 'settings', Pages::site_stale()['reason'] );
+		$this->assertSame( 'plugins', Pages::site_stale()['reason'] );
 	}
 
 	public function test_marking_keeps_the_other_state_keys(): void {
