@@ -1,6 +1,6 @@
 <?php
 /**
- * The screen: header, rules' date, Check now and progress, then the Pages tab (SPEC §8 F7).
+ * The screen: header, rules' date, Check now and progress, then the tabs and the foot (SPEC §8 F7).
  *
  * @package Performant\SchemaMarkup
  *
@@ -10,6 +10,7 @@
 namespace Performant\SchemaMarkup\Admin;
 
 use Performant\SchemaMarkup\Check\Rules;
+use Performant\SchemaMarkup\Status;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -18,6 +19,17 @@ $perfschema_view = isset( $perfschema_view ) && is_array( $perfschema_view ) ? $
 $perfschema_header   = $perfschema_view['header'];
 $perfschema_progress = $perfschema_view['progress'];
 $perfschema_running  = ! empty( $perfschema_progress['running'] );
+$perfschema_action   = (string) ( $perfschema_header['action'] ?? '' );
+$perfschema_body     = '' === $perfschema_action ? null : array( $perfschema_action => true );
+if ( 'stop_adding_ours' === $perfschema_action ) {
+	$perfschema_duplicate = Status::duplicate_ours();
+	$perfschema_body      = null === $perfschema_duplicate ? null : array( 'stop_adding_ours' => $perfschema_duplicate['kind'] );
+}
+$perfschema_labels = array(
+	'stop_adding_ours' => __( 'Stop adding ours', 'performant-schema-markup' ),
+	'keep_off'         => __( 'Keep it off', 'performant-schema-markup' ),
+	'ok'               => __( 'OK', 'performant-schema-markup' ),
+);
 ?>
 <div class="wrap" id="perfschema-screen">
 	<h1><?php esc_html_e( 'Schema Markup', 'performant-schema-markup' ); ?></h1>
@@ -27,6 +39,9 @@ $perfschema_running  = ! empty( $perfschema_progress['running'] );
 			<span data-perfschema-header-text><?php echo esc_html( (string) $perfschema_header['text'] ); ?></span>
 			<?php if ( ! empty( $perfschema_header['link'] ) ) : ?>
 				<a href="<?php echo esc_url( (string) $perfschema_header['link'] ); ?>"><?php esc_html_e( 'Show these pages', 'performant-schema-markup' ); ?></a>
+			<?php endif; ?>
+			<?php if ( null !== $perfschema_body && isset( $perfschema_labels[ $perfschema_action ] ) ) : ?>
+				<button type="button" class="button" data-perfschema-settings="<?php echo esc_attr( (string) wp_json_encode( $perfschema_body ) ); ?>"><?php echo esc_html( $perfschema_labels[ $perfschema_action ] ); ?></button>
 			<?php endif; ?>
 		</p>
 	</div>
@@ -54,9 +69,28 @@ $perfschema_running  = ! empty( $perfschema_progress['running'] );
 	</p>
 	<p data-perfschema-progress-line hidden></p>
 
+	<nav class="nav-tab-wrapper">
+		<a href="<?php echo esc_url( Screen::url() ); ?>" class="nav-tab<?php echo 'pages' === $perfschema_view['tab'] ? ' nav-tab-active' : ''; ?>"><?php esc_html_e( 'Pages', 'performant-schema-markup' ); ?></a>
+		<a href="<?php echo esc_url( add_query_arg( 'tab', 'settings', Screen::url() ) ); ?>" class="nav-tab<?php echo 'settings' === $perfschema_view['tab'] ? ' nav-tab-active' : ''; ?>"><?php esc_html_e( 'Settings', 'performant-schema-markup' ); ?></a>
+	</nav>
+
 	<?php
-	if ( $perfschema_view['ran'] ) {
-		include __DIR__ . '/pages.php';
+	if ( 'settings' === $perfschema_view['tab'] ) {
+		include __DIR__ . '/settings.php';
+	} else {
+		if ( empty( $perfschema_view['settings']['enabled'] ) ) {
+			include __DIR__ . '/plan.php';
+		}
+		if ( $perfschema_view['ran'] ) {
+			include __DIR__ . '/pages.php';
+		}
 	}
 	?>
+
+	<p class="perfschema-foot">
+		<label>
+			<input type="checkbox" data-perfschema-keep-data<?php checked( 1, (int) get_option( 'perfschema_keep_data', 0 ) ); ?>>
+			<?php esc_html_e( 'Keep data when the plugin is deleted', 'performant-schema-markup' ); ?>
+		</label>
+	</p>
 </div>

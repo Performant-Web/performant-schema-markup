@@ -1,6 +1,6 @@
 <?php
 /**
- * Tools → Schema Markup: the header and the Pages tab (SPEC §8 F7, F3; §9 Admin\Screen).
+ * Tools → Schema Markup: the header, the Pages tab and the Settings tab (SPEC §8 F7, F3, F4, F6; §9 Admin\Screen).
  *
  * @package Performant\SchemaMarkup
  */
@@ -11,6 +11,8 @@ use Performant\SchemaMarkup\Check\Rules;
 use Performant\SchemaMarkup\Jobs\CheckJob;
 use Performant\SchemaMarkup\Lifecycle;
 use Performant\SchemaMarkup\Pages;
+use Performant\SchemaMarkup\Plan;
+use Performant\SchemaMarkup\Settings;
 use Performant\SchemaMarkup\Status;
 
 /**
@@ -63,6 +65,7 @@ final class Screen {
 		}
 		wp_enqueue_script( self::JS, plugins_url( 'assets/js/screen.js', PERFSCHEMA_FILE ), array( 'wp-api-fetch', 'wp-i18n' ), PERFSCHEMA_VERSION, true );
 		wp_set_script_translations( self::JS, 'performant-schema-markup' );
+		wp_enqueue_media();
 	}
 
 	/**
@@ -110,7 +113,37 @@ final class Screen {
 			'list'     => $list,
 			'ran'      => is_array( $state ) && ( ! empty( $state['last_run'] ) || array_sum( $counts ) > 0 ),
 			'types'    => self::post_types(),
+			'tab'      => self::tab(),
+			'settings' => Settings::get(),
+			'plan'     => is_array( $state ) && is_array( $state['plan'] ?? null ) ? $state['plan'] : array(),
 		);
+	}
+
+	/**
+	 * The tab from the address: "settings", or "pages" for anything else.
+	 */
+	public static function tab(): string {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only navigation.
+		return isset( $_GET['tab'] ) && 'settings' === sanitize_key( wp_unslash( $_GET['tab'] ) ) ? 'settings' : 'pages';
+	}
+
+	/**
+	 * Whether a kind's switch can be turned on: not while its plan is leave, na or failed (F4).
+	 *
+	 * @param array<string,mixed> $plan The stored plan.
+	 * @param string              $kind Kind slug.
+	 */
+	public static function can_switch( array $plan, string $kind ): bool {
+		return ! in_array( (string) ( $plan[ $kind ]['plan'] ?? 'na' ), array( 'leave', 'na', 'failed' ), true );
+	}
+
+	/**
+	 * The country list, ISO 3166-1 alpha-2 code => name.
+	 *
+	 * @return array<string,string>
+	 */
+	public static function countries(): array {
+		return (array) include dirname( __DIR__ ) . '/data/countries.php';
 	}
 
 	/**

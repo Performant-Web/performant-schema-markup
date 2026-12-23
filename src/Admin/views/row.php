@@ -45,6 +45,24 @@ $perfschema_link    = array(
 								<?php if ( ! empty( $perfschema_finding['fix'] ) ) : ?>
 									<br><em><?php echo esc_html( (string) $perfschema_finding['fix'] ); ?></em>
 								<?php endif; ?>
+								<?php
+								$perfschema_body = null;
+								if ( 'not_shown_ours' === ( $perfschema_finding['code'] ?? '' ) ) {
+									$perfschema_label = __( 'Leave it out', 'performant-schema-markup' );
+									$perfschema_body  = array(
+										'leave_it_out' => array(
+											'kind'     => (string) ( $perfschema_finding['kind'] ?? '' ),
+											'property' => (string) ( $perfschema_finding['property'] ?? '' ),
+										),
+									);
+								} elseif ( 'duplicate' === ( $perfschema_finding['code'] ?? '' ) && 'stop_adding_ours' === ( $perfschema_finding['action'] ?? '' ) ) {
+									$perfschema_label = __( 'Stop adding ours', 'performant-schema-markup' );
+									$perfschema_body  = array( 'stop_adding_ours' => (string) ( $perfschema_finding['kind'] ?? '' ) );
+								}
+								?>
+								<?php if ( null !== $perfschema_body ) : ?>
+									<button type="button" class="button button-small" data-perfschema-settings="<?php echo esc_attr( (string) wp_json_encode( $perfschema_body ) ); ?>"><?php echo esc_html( $perfschema_label ); ?></button>
+								<?php endif; ?>
 								<?php if ( ! empty( $perfschema_finding['learn_more'] ) ) : ?>
 									<a href="<?php echo esc_url( (string) $perfschema_finding['learn_more'] ); ?>" target="<?php echo esc_attr( $perfschema_link['target'] ); ?>" rel="<?php echo esc_attr( $perfschema_link['rel'] ); ?>"><?php esc_html_e( 'Learn more', 'performant-schema-markup' ); ?></a>
 								<?php endif; ?>
