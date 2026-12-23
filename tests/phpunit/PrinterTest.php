@@ -23,6 +23,8 @@ class PrinterTest extends WP_UnitTestCase {
 		parent::set_up();
 		Printer::reset();
 		remove_all_actions( 'wp_footer' ); // The theme's footer hooks are not under test.
+		// WooCommerce hooks this one itself: this test is about what we add.
+		remove_all_filters( 'woocommerce_structured_data_product' );
 	}
 
 	public function tear_down(): void {
