@@ -44,7 +44,7 @@ test.describe( 'Switch on', () => {
 		await expect( page.locator( '[data-perfschema-pages]' ) ).toBeVisible();
 		await expect( plan ).toHaveCount( 0 );
 
-		await page.getByRole( 'link', { name: 'Settings', exact: true } ).click();
+		await page.locator( '.nav-tab', { hasText: 'Settings' } ).click();
 		await expect( page.locator( 'input[data-perfschema-kind="organization"]' ) ).toBeChecked();
 		await expect( page.getByRole( 'button', { name: 'Switch everything off' } ) ).toBeVisible();
 

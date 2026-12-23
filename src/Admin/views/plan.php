@@ -22,7 +22,7 @@ $perfschema_view = isset( $perfschema_view ) && is_array( $perfschema_view ) ? $
 	<?php else : ?>
 		<?php foreach ( array( 'organization', 'article', 'product' ) as $perfschema_kind ) : ?>
 			<p data-perfschema-plan-kind="<?php echo esc_attr( $perfschema_kind ); ?>">
-				<strong><?php echo esc_html( Rules::KINDS[ $perfschema_kind ]['name'] ?? $perfschema_kind ); ?>:</strong>
+				<strong><?php echo esc_html( Rules::KINDS[ $perfschema_kind ]['name'] ); ?>:</strong>
 				<?php echo esc_html( Plan::line( $perfschema_kind ) ); ?>
 				<?php $perfschema_left = Plan::left_out_line( $perfschema_kind ); ?>
 				<?php if ( null !== $perfschema_left ) : ?>

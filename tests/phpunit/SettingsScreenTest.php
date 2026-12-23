@@ -162,7 +162,13 @@ class SettingsScreenTest extends WP_UnitTestCase {
 		Settings::set_left_out( 'organization', 'telephone', 'hand' );
 		$html = $this->render( 'settings' );
 		$this->assertStringContainsString( '>Add it again<', $html );
-		$this->assertStringContainsString( esc_attr( (string) wp_json_encode( array( 'add_it_again' => array( 'kind' => 'organization', 'property' => 'telephone' ) ) ) ), $html );
+		$body = array(
+			'add_it_again' => array(
+				'kind'     => 'organization',
+				'property' => 'telephone',
+			),
+		);
+		$this->assertStringContainsString( esc_attr( (string) wp_json_encode( $body ) ), $html );
 	}
 
 	public function test_a_not_shown_ours_finding_renders_leave_it_out(): void {

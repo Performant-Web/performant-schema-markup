@@ -167,7 +167,11 @@
 		if ( target.matches( '[data-perfschema-kind]' ) ) {
 			post(
 				'/settings',
-				{ kinds: { [ target.dataset.perfschemaKind ]: target.checked } },
+				{
+					kinds: {
+						[ target.dataset.perfschemaKind ]: target.checked,
+					},
+				},
 				target
 			);
 		} else if ( target.matches( '[data-perfschema-article-type]' ) ) {
@@ -249,7 +253,9 @@
 
 	function save( element ) {
 		const button = element.querySelector( '[type="submit"]' );
-		const message = element.querySelector( '[data-perfschema-org-message]' );
+		const message = element.querySelector(
+			'[data-perfschema-org-message]'
+		);
 		const data = new window.FormData( element );
 		const body = { same_as: data.getAll( 'same_as[]' ).filter( Boolean ) };
 		data.forEach( ( value, key ) => {
@@ -293,7 +299,10 @@
 						fieldNote(
 							field,
 							error.message ||
-								__( 'Something went wrong.', 'performant-schema-markup' )
+								__(
+									'Something went wrong.',
+									'performant-schema-markup'
+								)
 						);
 					} else {
 						showError( error );

@@ -30,7 +30,7 @@ $perfschema_plan     = $perfschema_view['plan'];
 		<p>
 			<label>
 				<input type="checkbox" data-perfschema-kind="<?php echo esc_attr( $perfschema_kind ); ?>"<?php checked( ! empty( $perfschema_settings['kinds'][ $perfschema_kind ] ) ); ?><?php disabled( ! $perfschema_can ); ?>>
-				<strong><?php echo esc_html( Rules::KINDS[ $perfschema_kind ]['name'] ?? $perfschema_kind ); ?></strong>
+				<strong><?php echo esc_html( Rules::KINDS[ $perfschema_kind ]['name'] ); ?></strong>
 			</label>
 			<br><?php echo esc_html( Plan::line( $perfschema_kind ) ); ?>
 			<?php if ( 'leave' === ( $perfschema_plan[ $perfschema_kind ]['plan'] ?? '' ) ) : ?>
