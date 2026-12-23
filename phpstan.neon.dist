@@ -10,5 +10,6 @@ parameters:
 		- src
 	scanFiles:
 		- tests/phpstan-wpcli.php
+		- tests/phpstan-woocommerce.php
 	bootstrapFiles:
 		- tests/phpstan-bootstrap.php
