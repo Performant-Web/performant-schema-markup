@@ -25,7 +25,9 @@ Google decides whether to show a rich result. Meeting its requirements makes a p
 
 **What it adds**
 
-Nothing is added to any page until you press Switch on. Before that, the plan shows what would be added and what would be left alone.
+Nothing is added to any page until a check has finished and you press Switch on. Before that, the plan on the Pages tab shows what would be added and what would be left alone.
+
+The Settings tab holds a switch for each kind with its plan line and what is left out, the article type for each post type, your organisation's details (name, logo, profile links, phone, email and address) and Switch everything off. At the foot of the screen, "Keep data when the plugin is deleted" is off unless you tick it.
 
 * Organization on the home page.
 * Article on posts (and any post type you choose).
