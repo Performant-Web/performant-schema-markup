@@ -88,7 +88,7 @@ class PagesTest extends WP_UnitTestCase {
 
 	private function need_woo(): void {
 		if ( ! $this->seed['woocommerce'] ) {
-			$this->markTestSkipped( 'WooCommerce is not active.' );
+			$this->fail( 'WooCommerce must be active (SPEC §12; .dev.env WOOCOMMERCE=on).' );
 		}
 	}
 

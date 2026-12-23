@@ -56,7 +56,7 @@ class SchemaFixtureTest extends WP_UnitTestCase {
 
 	public function test_products(): void {
 		if ( ! class_exists( 'WooCommerce' ) ) {
-			$this->markTestSkipped( 'WooCommerce is not active.' );
+			$this->fail( 'WooCommerce must be active (SPEC §12; .dev.env WOOCOMMERCE=on).' );
 		}
 		$result   = schemalab_seed();
 		$products = $this->published( 'product' );

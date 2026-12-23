@@ -294,7 +294,7 @@ class GraphAdapterTest extends WP_UnitTestCase {
 
 	public function test_rank_math_product_gains_brand_and_none_is_appended(): void {
 		if ( ! class_exists( 'WooCommerce' ) ) {
-			$this->markTestSkipped( 'WooCommerce is not active.' );
+			$this->fail( 'WooCommerce must be active (SPEC §12; .dev.env WOOCOMMERCE=on).' );
 		}
 		$this->on( array( 'product' ) );
 		$product = new \WC_Product_Simple();
