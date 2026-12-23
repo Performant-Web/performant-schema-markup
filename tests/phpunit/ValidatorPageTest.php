@@ -335,4 +335,16 @@ class ValidatorPageTest extends WP_UnitTestCase {
 		$this->assertSame( $queries, $wpdb->num_queries );
 		$this->assertSame( 0, $requests );
 	}
+
+	public function test_rescore_matches_page(): void {
+		foreach ( array( 'duplicate-article', 'not-shown', 'product-no-item' ) as $name ) {
+			$result = $this->fixture( $name, array( 'is_product' => true ) );
+			$score  = Validator::rescore( $result['findings'], $result['kinds'], 'unknown' );
+			$this->assertSame(
+				array( $result['status'], $result['severity'], $result['errors'], $result['warnings'] ),
+				array( $score['status'], $score['severity'], $score['errors'], $score['warnings'] ),
+				$name
+			);
+		}
+	}
 }

@@ -252,4 +252,62 @@ class RunnerTest extends WP_UnitTestCase {
 		$this->assertContains( 'detail_cut', $detail['notes'] );
 		$this->assertNotEmpty( $detail['findings'] );
 	}
+
+	/**
+	 * A post by a known author whose page shows the title and, optionally, the author's name.
+	 *
+	 * @param bool $show_author Whether the page text holds the author's name.
+	 * @return array<string, mixed> Its inventory entry, a sample page of article.
+	 */
+	private function sample_entry( bool $show_author ): array {
+		$user         = self::factory()->user->create( array( 'display_name' => 'Ann Author' ) );
+		$id           = self::factory()->post->create(
+			array(
+				'post_title'  => 'Findable Title',
+				'post_author' => $user,
+			)
+		);
+		$body         = '<html><body><h1>Findable Title</h1>' . ( $show_author ? '<p>By Ann Author</p>' : '' ) . '</body></html>';
+		$this->answer = $this->response( 200, $body );
+		return array(
+			'url'         => (string) get_permalink( $id ),
+			'object_type' => 'post',
+			'object_id'   => $id,
+			'post_type'   => 'post',
+			'modified'    => get_post_field( 'post_modified_gmt', $id ),
+			'sample'      => array( 'article' ),
+		);
+	}
+
+	public function test_a_sample_page_stores_what_is_shown(): void {
+		$entry = $this->sample_entry( true );
+		Runner::check( $entry, 'tok' );
+		$shown = Pages::get( $entry['url'] )['detail']['shown']['article'];
+
+		$this->assertSame( 'shown', $shown['headline'] );
+		$this->assertSame( 'shown', $shown['author'] );
+		$this->assertSame( 'no_value', $shown['image'] );
+	}
+
+	public function test_a_hidden_author_is_not_shown(): void {
+		$entry = $this->sample_entry( false );
+		Runner::check( $entry, 'tok' );
+
+		$this->assertSame( 'not_shown', Pages::get( $entry['url'] )['detail']['shown']['article']['author'] );
+	}
+
+	public function test_a_page_that_is_not_a_sample_has_no_shown(): void {
+		$entry           = $this->sample_entry( true );
+		$entry['sample'] = array();
+		Runner::check( $entry, 'tok' );
+
+		$this->assertArrayNotHasKey( 'shown', Pages::get( $entry['url'] )['detail'] );
+	}
+
+	public function test_a_single_check_of_the_newest_post_stores_shown(): void {
+		$entry = $this->sample_entry( true );
+		Runner::single( $entry['url'] );
+
+		$this->assertSame( 'shown', Pages::get( $entry['url'] )['detail']['shown']['article']['headline'] );
+	}
 }

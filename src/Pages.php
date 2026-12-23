@@ -8,6 +8,7 @@
 namespace Performant\SchemaMarkup;
 
 use Performant\SchemaMarkup\Check\Rules;
+use Performant\SchemaMarkup\Check\Validator;
 
 /**
  * Decides which pages a check holds, stores their rows and keeps them stale when the site changes. No method here makes an HTTP request or throws.
@@ -76,7 +77,34 @@ final class Pages {
 		if ( self::front_page_id() === $id ) {
 			return self::home_entry();
 		}
-		return self::post_entry( $id, array() );
+		return self::post_entry( $id, self::sample_posts( self::front_page_id() )[ $id ] ?? array() );
+	}
+
+	/**
+	 * Remove the `not_shown_ours` findings a changed left-out list now covers, and rescore the rows (no request).
+	 *
+	 * @param array<string, array<string,string>> $lists Each kind's left-out list.
+	 */
+	public static function drop_not_shown_ours( array $lists ): void {
+		global $wpdb;
+		$table = Lifecycle::table();
+		$rows  = $wpdb->get_results( "SELECT id, status, kinds, detail FROM {$table} WHERE status <> 'failed' AND detail LIKE '%not_shown_ours%' LIMIT 500", ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Our table, constant limit.
+		foreach ( (array) $rows as $row ) {
+			$detail   = json_decode( (string) $row['detail'], true );
+			$findings = is_array( $detail['findings'] ?? null ) ? $detail['findings'] : array();
+			$kept     = array_values(
+				array_filter(
+					$findings,
+					static fn( $f ) => 'not_shown_ours' !== ( $f['code'] ?? '' ) || ! isset( $lists[ $f['kind'] ?? '' ][ $f['property'] ?? '' ] )
+				)
+			);
+			if ( count( $kept ) === count( $findings ) ) {
+				continue;
+			}
+			$detail['findings'] = $kept;
+			$score              = Validator::rescore( $kept, (string) $row['kinds'], (string) $row['status'] );
+			$wpdb->update( $table, array_merge( $score, array( 'detail' => (string) wp_json_encode( $detail ) ) ), array( 'id' => (int) $row['id'] ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		}
 	}
 
 	/**

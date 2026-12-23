@@ -56,6 +56,25 @@ final class Validator {
 	}
 
 	/**
+	 * Status, severity and counts of a stored row from its findings, with no new request (SPEC F4).
+	 *
+	 * @param array<int, array<string, mixed>> $findings The row's findings.
+	 * @param string                           $kinds    The row's kinds, comma-separated.
+	 * @param string                           $status   The stored status: `unknown` or `none` stands when no known kind was found.
+	 * @return array{status: string, severity: int, errors: int, warnings: int}
+	 */
+	public static function rescore( array $findings, string $kinds, string $status ): array {
+		$levels = array_count_values( array_column( $findings, 'level' ) );
+		$status = self::status( $levels['error'] ?? 0, count( $findings ), '' !== $kinds, 'unknown' === $status );
+		return array(
+			'status'   => $status,
+			'severity' => Rules::SEVERITY[ $status ],
+			'errors'   => $levels['error'] ?? 0,
+			'warnings' => $levels['warning'] ?? 0,
+		);
+	}
+
+	/**
 	 * One unparsable finding per block, quoting the block's start.
 	 *
 	 * @param array<int, mixed> $blocks The extractor's unparsable blocks (first 200 characters each).

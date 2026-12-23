@@ -44,6 +44,10 @@ final class Plan {
 		}
 		self::clear_pending_types( $pages );
 
+		$urls = array();
+		foreach ( Settings::KINDS as $kind ) {
+			$urls[ $kind ] = array_column( array_column( self::samples( $kind, $pages ), 'entry' ), 'url' );
+		}
 		$saved = get_option( self::STATE, array() );
 		$saved = is_array( $saved ) ? $saved : array();
 		update_option(
@@ -53,10 +57,292 @@ final class Plan {
 				array(
 					'plan'         => $plan,
 					'switched_off' => $switched,
+					'samples'      => $urls,
 				)
 			),
 			false
 		);
+		self::recompute_left_out();
+	}
+
+	/**
+	 * Recompute the left-out list of a kind (all kinds when null) from the stored sample rows, then
+	 * drop the `not_shown_ours` findings the lists now cover. No request.
+	 *
+	 * @param string|null $kind Kind slug, or null for every kind.
+	 */
+	public static function recompute_left_out( ?string $kind = null ): void {
+		$state   = self::state();
+		$held_at = (string) ( $state['held_at'] ?? '' );
+		$before  = self::lists();
+		foreach ( null === $kind ? Settings::KINDS : array( $kind ) as $each ) {
+			if ( ! in_array( $state['plan'][ $each ]['plan'] ?? '', array( 'complete', 'print' ), true ) ) {
+				continue;
+			}
+			$answers = self::answers( $each, (array) ( $state['samples'][ $each ] ?? array() ) );
+			if ( array() === $answers ) {
+				continue;
+			}
+			$new = 'organization' === $each ? self::organization_list( Settings::left_out( $each ), $answers[0], $held_at ) : self::sample_list( Settings::left_out( $each ), $answers );
+			self::write_list( $each, $new );
+		}
+		Settings::refresh_org_name();
+		self::apply_change( $before );
+	}
+
+	/**
+	 * Leave a property out by hand.
+	 *
+	 * @param string $kind     Kind slug.
+	 * @param string $property Property name.
+	 * @return true|\WP_Error
+	 */
+	public static function leave_out( string $kind, string $property ) {
+		$error = self::invalid( $kind, $property );
+		if ( null !== $error ) {
+			return $error;
+		}
+		$before = self::lists();
+		Settings::set_left_out( $kind, $property, 'hand' );
+		self::apply_change( $before );
+		return true;
+	}
+
+	/**
+	 * Take a property the owner left out back; the next recompute decides it from the pages.
+	 *
+	 * @param string $kind     Kind slug.
+	 * @param string $property Property name.
+	 * @return true|\WP_Error
+	 */
+	public static function add_again( string $kind, string $property ) {
+		$error = self::invalid( $kind, $property );
+		if ( null !== $error ) {
+			return $error;
+		}
+		if ( 'hand' === ( Settings::left_out( $kind )[ $property ] ?? '' ) ) {
+			Settings::set_left_out( $kind, $property, null );
+		}
+		return true;
+	}
+
+	/**
+	 * The "Left out: …" line of a kind, or null when its list is empty.
+	 *
+	 * @param string $kind Kind slug.
+	 */
+	public static function left_out_line( string $kind ): ?string {
+		$list = Settings::left_out( $kind );
+		if ( array() === $list ) {
+			return null;
+		}
+		$answers = self::answers( $kind, (array) ( self::state()['samples'][ $kind ] ?? array() ) );
+		$parts   = array();
+		foreach ( Rules::SHOWN[ $kind ] ?? array() as $property ) {
+			if ( isset( $list[ $property ] ) ) {
+				$parts[] = $property . ' (' . self::reason( $kind, $property, $list[ $property ], $answers ) . ')';
+			}
+		}
+		/* translators: %s: properties, each with the reason it is left out */
+		return sprintf( __( 'Left out: %s.', 'performant-schema-markup' ), implode( '; ', $parts ) );
+	}
+
+	/**
+	 * Why a property is left out, in the owner's words.
+	 *
+	 * @param string                           $kind    Kind slug.
+	 * @param string                           $property Property name.
+	 * @param string                           $mark    Its mark.
+	 * @param array<int, array<string, mixed>> $answers From answers().
+	 */
+	private static function reason( string $kind, string $property, string $mark, array $answers ): string {
+		if ( 'hand' === $mark ) {
+			return __( 'you chose to leave it out', 'performant-schema-markup' );
+		}
+		if ( 'held' === $mark ) {
+			return __( 'not checked yet', 'performant-schema-markup' );
+		}
+		$label     = self::label( $property );
+		$types     = array_values( array_unique( array_column( $answers, 'post_type' ) ) );
+		$not_shown = false;
+		$missing   = '';
+		foreach ( $answers as $answer ) {
+			$result    = $answer['shown'][ $property ] ?? '';
+			$not_shown = $not_shown || 'not_shown' === $result;
+			$missing   = '' === $missing && 'no_value' === $result ? (string) $answer['post_type'] : $missing;
+		}
+		if ( $not_shown || '' === $missing ) {
+			$where = 'organization' === $kind ? __( 'home page', 'performant-schema-markup' ) : mb_strtolower( self::post_type_labels( $types ) );
+			/* translators: 1: property label, 2: where it should show */
+			return sprintf( __( "the %1\$s isn't shown on your %2\$s", 'performant-schema-markup' ), $label, $where );
+		}
+		$object   = get_post_type_object( $missing );
+		$singular = $object ? mb_strtolower( (string) $object->labels->singular_name ) : $missing;
+		/* translators: 1: post type, singular, 2: property label */
+		return sprintf( __( 'your newest %1$s has no %2$s to check', 'performant-schema-markup' ), $singular, $label );
+	}
+
+	/**
+	 * A shown property's name in the owner's words.
+	 *
+	 * @param string $property Property name.
+	 */
+	private static function label( string $property ): string {
+		$labels = array(
+			'headline'  => __( 'title', 'performant-schema-markup' ),
+			'author'    => __( "author's name", 'performant-schema-markup' ),
+			'image'     => __( 'featured image', 'performant-schema-markup' ),
+			'brand'     => __( 'brand', 'performant-schema-markup' ),
+			'name'      => __( 'name', 'performant-schema-markup' ),
+			'telephone' => __( 'phone number', 'performant-schema-markup' ),
+			'email'     => __( 'email address', 'performant-schema-markup' ),
+			'address'   => __( 'address', 'performant-schema-markup' ),
+		);
+		return $labels[ $property ] ?? $property;
+	}
+
+	/**
+	 * Stored answers of a kind's sample pages that have one for the kind.
+	 *
+	 * @param string   $kind Kind slug.
+	 * @param string[] $urls The sample pages' addresses.
+	 * @return array<int, array<string, mixed>> Each: post_type, checked, shown (property => answer).
+	 */
+	private static function answers( string $kind, array $urls ): array {
+		$out = array();
+		foreach ( $urls as $url ) {
+			$row = Pages::get( (string) $url );
+			if ( null === $row || 'failed' === $row['status'] || ! is_array( $row['detail']['shown'][ $kind ] ?? null ) ) {
+				continue;
+			}
+			$out[] = array(
+				'post_type' => $row['post_type'],
+				'checked'   => (string) $row['checked'],
+				'shown'     => $row['detail']['shown'][ $kind ],
+			);
+		}
+		return $out;
+	}
+
+	/**
+	 * An article or product list: kept hand entries, plus every property any sample doesn't show or lacks.
+	 *
+	 * @param array<string,string>             $old     The stored list.
+	 * @param array<int, array<string, mixed>> $answers From answers().
+	 * @return array<string,string>
+	 */
+	private static function sample_list( array $old, array $answers ): array {
+		$new = array_diff( $old, array( 'found' ) );
+		foreach ( $answers as $answer ) {
+			foreach ( $answer['shown'] as $property => $result ) {
+				if ( in_array( $result, array( 'not_shown', 'no_value' ), true ) && ! isset( $new[ $property ] ) ) {
+					$new[ $property ] = 'found';
+				}
+			}
+		}
+		return $new;
+	}
+
+	/**
+	 * The organisation list: hand entries kept, held ones decided by a home check made after the hold.
+	 *
+	 * @param array<string,string> $old     The stored list.
+	 * @param array<string, mixed> $home    The home row's answer.
+	 * @param string               $held_at When the newest value was held.
+	 * @return array<string,string>
+	 */
+	private static function organization_list( array $old, array $home, string $held_at ): array {
+		$new = array_diff( $old, array( 'found' ) );
+		foreach ( $new as $property => $mark ) {
+			if ( 'held' === $mark && $home['checked'] >= $held_at ) {
+				$result = $home['shown'][ $property ] ?? '';
+				if ( 'shown' === $result ) {
+					unset( $new[ $property ] );
+				} elseif ( 'not_shown' === $result ) {
+					$new[ $property ] = 'found';
+				}
+			}
+		}
+		foreach ( $home['shown'] as $property => $result ) {
+			if ( 'not_shown' === $result && ! isset( $new[ $property ] ) ) {
+				$new[ $property ] = 'found';
+			}
+		}
+		return $new;
+	}
+
+	/**
+	 * Store a kind's list, changing only the entries that differ.
+	 *
+	 * @param string               $kind  Kind slug.
+	 * @param array<string,string> $items The list.
+	 */
+	private static function write_list( string $kind, array $items ): void {
+		$old = Settings::left_out( $kind );
+		foreach ( array_diff_key( $old, $items ) as $property => $mark ) {
+			Settings::set_left_out( $kind, (string) $property, null );
+		}
+		foreach ( $items as $property => $mark ) {
+			if ( ( $old[ $property ] ?? null ) !== $mark ) {
+				Settings::set_left_out( $kind, (string) $property, $mark );
+			}
+		}
+	}
+
+	/**
+	 * When the lists changed, drop the `not_shown_ours` findings they now cover from the stored rows.
+	 *
+	 * @param array<string, array<string,string>> $before The lists before the change.
+	 */
+	private static function apply_change( array $before ): void {
+		$now = self::lists();
+		if ( $now !== $before ) {
+			Pages::drop_not_shown_ours( $now );
+		}
+	}
+
+	/**
+	 * Every kind's stored left-out list.
+	 *
+	 * @return array<string, array<string,string>>
+	 */
+	private static function lists(): array {
+		$lists = array();
+		foreach ( Settings::KINDS as $kind ) {
+			$lists[ $kind ] = Settings::left_out( $kind );
+		}
+		return $lists;
+	}
+
+	/**
+	 * `perfschema_invalid_field` when a kind or property can't be left out.
+	 *
+	 * @param string $kind     Kind slug.
+	 * @param string $property Property name.
+	 */
+	private static function invalid( string $kind, string $property ): ?\WP_Error {
+		$allowed = 'product' === $kind ? array( 'brand' ) : ( in_array( $kind, Settings::KINDS, true ) ? Rules::SHOWN[ $kind ] : array() );
+		if ( in_array( $property, $allowed, true ) ) {
+			return null;
+		}
+		return new \WP_Error(
+			'perfschema_invalid_field',
+			__( "That can't be left out.", 'performant-schema-markup' ),
+			array(
+				'status' => 400,
+				'field'  => 'property',
+			)
+		);
+	}
+
+	/**
+	 * The stored run state.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private static function state(): array {
+		$state = get_option( self::STATE, array() );
+		return is_array( $state ) ? $state : array();
 	}
 
 	/**
@@ -351,7 +637,7 @@ final class Plan {
 	 * @param int    $id   Post ID.
 	 * @return array<string, mixed>
 	 */
-	private static function ours_for( string $kind, int $id ): array {
+	public static function ours_for( string $kind, int $id ): array {
 		if ( 'organization' === $kind ) {
 			return Builder::organization( false );
 		}
