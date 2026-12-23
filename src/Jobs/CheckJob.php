@@ -13,6 +13,7 @@ use Performant\SchemaMarkup\Check\Runner;
 use Performant\SchemaMarkup\EventLog;
 use Performant\SchemaMarkup\Jobs;
 use Performant\SchemaMarkup\Pages;
+use Performant\SchemaMarkup\Plan;
 use WP_Error;
 
 /**
@@ -187,6 +188,7 @@ final class CheckJob {
 			),
 			false
 		);
+		Plan::on_run_finished( $pages );
 		EventLog::add( 'check_run', $counts );
 
 		/**

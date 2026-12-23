@@ -130,6 +130,18 @@ class CheckJobTest extends WP_UnitTestCase {
 		$this->assertNull( Pages::site_stale() );
 	}
 
+	public function test_a_finished_run_stores_the_plan_and_a_cancelled_run_does_not(): void {
+		$this->seed();
+		CheckJob::run_to_end();
+		$plan = get_option( 'perfschema_state' )['plan'];
+		$this->assertSame( array( 'article', 'organization', 'product' ), array_keys( $plan ) );
+
+		update_option( 'perfschema_state', array( 'plan' => array( 'kept' => true ) ), false );
+		$this->assertTrue( CheckJob::start() );
+		CheckJob::cancel();
+		$this->assertSame( array( 'kept' => true ), get_option( 'perfschema_state' )['plan'] );
+	}
+
 	public function test_a_second_start_is_busy_and_cancel_ends_the_run_without_finishing(): void {
 		$this->seed();
 		Pages::mark_site_stale( 'plugin' );
