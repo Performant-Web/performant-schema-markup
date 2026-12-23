@@ -27,3 +27,4 @@ Yes. `wp performant-schema check` checks every page and prints the count per sta
 * In development.
 * Tools → Schema Markup: the status header, Check now with progress and Cancel, and the Pages tab with each page's findings.
 * WP-CLI: `wp performant-schema check`, `list` and `show`.
+* Settings stored for the coming Settings tab: article types per post type (Article by default for posts), the organisation details (the site title and site logo on first activation) and their field rules.
