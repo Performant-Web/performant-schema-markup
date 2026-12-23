@@ -11,6 +11,7 @@ use Performant\SchemaMarkup\Check\Extractor;
 use Performant\SchemaMarkup\Check\Fetcher;
 use Performant\SchemaMarkup\Check\Rules;
 use Performant\SchemaMarkup\Output\Printer;
+use Performant\SchemaMarkup\Settings;
 use WP_UnitTestCase;
 
 /**
@@ -72,6 +73,7 @@ class PrinterTest extends WP_UnitTestCase {
 	public function test_without_argument_nothing_is_hooked(): void {
 		unset( $_GET['perfschema_check'] );
 		global $wpdb;
+		Settings::get();
 		$before = $wpdb->num_queries;
 		Printer::register();
 		$this->assertSame( 0, $wpdb->num_queries - $before );
@@ -105,5 +107,90 @@ class PrinterTest extends WP_UnitTestCase {
 		$this->assertSame( array_keys( Rules::KINDS ), $data['found']['yoast']['kinds'] );
 		$this->assertSame( $data['fired'], $read['marker']['fired'] );
 		$this->assertSame( $data['found']['yoast'], $read['marker']['found']['yoast'] );
+	}
+
+	private function on( array $kinds = array( 'article', 'organization' ) ): void {
+		Settings::set_enabled( true );
+		foreach ( $kinds as $kind ) {
+			Settings::set_kind( $kind, true );
+			Settings::set_ready( $kind, true );
+		}
+		update_option(
+			Settings::OPTION,
+			array_replace( Settings::get(), array( 'org_name' => 1 ) )
+		);
+		Printer::reset();
+	}
+
+	public function test_wanted_for_front_page_post_page_and_password(): void {
+		$this->on();
+		$post = self::factory()->post->create();
+		$this->go_to( home_url( '/' ) );
+		$this->assertSame( array( 'organization' ), Printer::wanted() );
+		$this->go_to( home_url( '/?paged=2' ) );
+		$this->assertSame( array(), Printer::wanted() );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', self::factory()->post->create( array( 'post_type' => 'page' ) ) );
+		$this->go_to( home_url( '/' ) );
+		$this->assertSame( array( 'organization' ), Printer::wanted() );
+		$this->go_to( get_permalink( $post ) );
+		$this->assertSame( array( 'article' ), Printer::wanted() );
+		$locked = self::factory()->post->create( array( 'post_password' => 'x' ) );
+		$this->go_to( get_permalink( $locked ) );
+		$this->assertSame( array(), Printer::wanted() );
+		$this->go_to( get_permalink( (int) get_option( 'page_on_front' ) ) );
+		$this->assertSame( array( 'organization' ), Printer::wanted() );
+	}
+
+	public function test_wanted_is_empty_when_off_or_not_ready_and_makes_no_query(): void {
+		global $wpdb;
+		$post = self::factory()->post->create();
+		$this->on();
+		$this->go_to( get_permalink( $post ) );
+		$before = $wpdb->num_queries;
+		Printer::wanted();
+		$this->assertSame( 0, $wpdb->num_queries - $before );
+		Settings::set_ready( 'article', false );
+		$this->assertSame( array(), Printer::wanted() );
+		Settings::set_ready( 'article', true );
+		Settings::set_enabled( false );
+		$this->assertSame( array(), Printer::wanted() );
+	}
+
+	public function test_block_prints_one_article_and_escapes_script(): void {
+		$this->on();
+		$post = self::factory()->post->create( array( 'post_title' => 'Hi </script><b>there' ) );
+		$this->go_to( get_permalink( $post ) );
+		Printer::start( null );
+		ob_start();
+		do_action( 'wp_head' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core hook.
+		$out = (string) ob_get_clean();
+		$this->assertSame( 1, substr_count( $out, 'data-perfschema>' ) );
+		$this->assertSame( 1, substr_count( $out, '</script>' ) );
+		preg_match( '/data-perfschema>(.*)<\/script>/s', $out, $m );
+		$data = json_decode( $m[1], true );
+		$this->assertStringNotContainsString( '<', $data['@graph'][0]['headline'] );
+		$this->assertSame( array( 'article' ), json_decode( substr( Printer::marker(), 21, -4 ), true )['printed'] );
+	}
+
+	public function test_yoast_fired_prints_nothing_and_added_reads_back(): void {
+		$this->on();
+		$post = self::factory()->post->create();
+		$this->go_to( get_permalink( $post ) );
+		Printer::fired( 'yoast' );
+		ob_start();
+		Printer::print_block();
+		$this->assertSame( '', ob_get_clean() );
+		Printer::added( 'organization', array( 'telephone', 'logo' ) );
+		Printer::printed( 'article' );
+		$data = json_decode( substr( Printer::marker(), 21, -4 ), true );
+		$this->assertSame( array( 'organization' => array( 'telephone', 'logo' ) ), $data['added'] );
+		$this->assertSame( array( 'article' ), $data['printed'] );
+	}
+
+	public function test_off_hooks_nothing_without_token(): void {
+		unset( $_GET['perfschema_check'] );
+		Printer::register();
+		$this->assertFalse( has_action( 'wp_head', array( Printer::class, 'print_block' ) ) );
 	}
 }
