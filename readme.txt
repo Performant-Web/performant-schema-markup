@@ -27,5 +27,6 @@ Yes. `wp performant-schema check` checks every page and prints the count per sta
 * In development.
 * Tools → Schema Markup: the status header, Check now with progress and Cancel, and the Pages tab with each page's findings.
 * WP-CLI: `wp performant-schema check`, `list` and `show`.
+* Yoast SEO and Rank Math: when either is active, our Organization (home page) and Article (single posts) go into their graph instead of a block of our own. Their item of that kind gets only the properties it lacks (a LocalBusiness counts as the organisation); when they have none, ours is added to their graph. Rank Math's Product gets the brand it lacks; a Product is never added.
 * WooCommerce: on a single product, WooCommerce's own Product gets the product's brand (`brand.name`, the first brand by name) when it has none. Developers can change the name with the `perfschema_product_brand` filter.
 * Settings stored for the coming Settings tab: article types per post type (Article by default for posts), the organisation details (the site title and site logo on first activation) and their field rules.

@@ -7,10 +7,23 @@
 
 namespace Performant\SchemaMarkup\Output;
 
+use Performant\SchemaMarkup\Check\Rules;
+
 /**
- * For now it only records what the two sources print; adding comes with milestone 2.
+ * Records what the two sources hold, then, for each wanted kind, completes their first item of that kind
+ * or appends ours (Organization and Article only). Their properties are never changed or removed.
  */
 final class GraphAdapter {
+
+	/**
+	 * The kinds we can add to their data, in the order we add them.
+	 */
+	private const KINDS = array( 'organization', 'article', 'product' );
+
+	/**
+	 * Every `@id` of ours holds this.
+	 */
+	private const OURS = '#/perfschema/';
 
 	/**
 	 * Hook the two filters.
@@ -21,27 +34,40 @@ final class GraphAdapter {
 	}
 
 	/**
-	 * Yoast SEO's graph.
+	 * Yoast SEO's graph: a flat list of nodes.
 	 *
 	 * @param mixed $graph   The graph.
 	 * @param mixed $context Yoast's context (unused).
-	 * @return mixed The graph, unchanged.
+	 * @return mixed The graph, completed where a kind is wanted.
 	 */
 	public static function yoast( $graph, $context = null ) {
 		unset( $context );
 		Printer::fired( 'yoast' );
-		if ( is_array( $graph ) ) {
-			Printer::found( 'yoast', $graph );
+		if ( ! is_array( $graph ) ) {
+			return $graph;
 		}
-		return $graph;
+		Printer::found( 'yoast', $graph );
+		$paths = array();
+		foreach ( array_keys( $graph ) as $key ) {
+			$paths[] = array( $key, null );
+		}
+		return self::add(
+			$graph,
+			$paths,
+			static function ( array $data, string $kind, array $ours ): array {
+				unset( $kind );
+				$data[] = $ours;
+				return $data;
+			}
+		);
 	}
 
 	/**
-	 * Rank Math's data.
+	 * Rank Math's data: entities by key, some holding a `@graph` list.
 	 *
-	 * @param mixed $data   The data.
+	 * @param mixed $data    The data.
 	 * @param mixed $json_ld Rank Math's object (unused).
-	 * @return mixed The data, unchanged.
+	 * @return mixed The data, completed where a kind is wanted.
 	 */
 	public static function rank_math( $data, $json_ld = null ) {
 		unset( $json_ld );
@@ -50,14 +76,150 @@ final class GraphAdapter {
 			return $data;
 		}
 		$items = array();
-		foreach ( $data as $entity ) {
+		$paths = array();
+		foreach ( $data as $key => $entity ) {
 			if ( is_array( $entity ) && isset( $entity['@graph'] ) && is_array( $entity['@graph'] ) ) {
-				$items = array_merge( $items, array_values( $entity['@graph'] ) );
+				foreach ( $entity['@graph'] as $index => $member ) {
+					$items[] = $member;
+					$paths[] = array( $key, $index );
+				}
 			} else {
 				$items[] = $entity;
+				$paths[] = array( $key, null );
 			}
 		}
+		// Recorded as it came, before we touch it (F1).
 		Printer::found( 'rankmath', $items );
+		return self::add(
+			$data,
+			$paths,
+			static function ( array $data, string $kind, array $ours ): array {
+				$data[ 'perfschema_' . $kind ] = $ours;
+				return $data;
+			}
+		);
+	}
+
+	/**
+	 * For each wanted kind, complete their first item of it, or append ours when they hold none.
+	 *
+	 * @param array<int|string, mixed>                             $data   Their data.
+	 * @param array<int, array{0: int|string, 1: int|string|null}> $paths  Where each of their items is.
+	 * @param callable                                             $append Adds our whole item to the data.
+	 * @return array<int|string, mixed>
+	 */
+	private static function add( array $data, array $paths, callable $append ): array {
+		foreach ( self::KINDS as $kind ) {
+			if ( ! Printer::wants( $kind ) ) {
+				continue;
+			}
+			$path = self::find( $data, $paths, $kind );
+			if ( false === $path ) {
+				continue;
+			}
+			$ours = self::ours( $kind );
+			if ( array() === $ours ) {
+				continue;
+			}
+			if ( null === $path ) {
+				if ( 'product' !== $kind ) {
+					$data = $append( $data, $kind, $ours );
+					Printer::printed( $kind );
+				}
+				continue;
+			}
+			$merged = Merger::merge( self::get( $data, $path ), $ours );
+			if ( array() !== $merged['added'] ) {
+				$data = self::set( $data, $path, $merged['item'] );
+				Printer::added( $kind, $merged['added'] );
+			}
+		}
+		return $data;
+	}
+
+	/**
+	 * Where their first item of a kind is: a path, null when there is none, false when ours is already there.
+	 *
+	 * @param array<int|string, mixed>                             $data  Their data.
+	 * @param array<int, array{0: int|string, 1: int|string|null}> $paths Where each item is.
+	 * @param string                                               $kind  Kind slug.
+	 * @return array{0: int|string, 1: int|string|null}|null|false
+	 */
+	private static function find( array $data, array $paths, string $kind ) {
+		// For Organization, a LocalBusiness is the item to complete.
+		$kinds = 'organization' === $kind ? array( 'organization', 'local_business' ) : array( $kind );
+		foreach ( $paths as $path ) {
+			$item = self::get( $data, $path );
+			if ( ! in_array( self::kind_of( $item ), $kinds, true ) ) {
+				continue;
+			}
+			$id = $item['@id'] ?? '';
+			if ( is_string( $id ) && str_contains( $id, self::OURS ) ) {
+				// Already added on an earlier run of the filter.
+				return false;
+			}
+			return $path;
+		}
+		return null;
+	}
+
+	/**
+	 * Our item (or the properties) for a kind on this request.
+	 *
+	 * @param string $kind Kind slug.
+	 * @return array<string, mixed>
+	 */
+	private static function ours( string $kind ): array {
+		if ( 'organization' === $kind ) {
+			return Builder::organization();
+		}
+		$post = get_queried_object();
+		if ( 'article' === $kind ) {
+			return $post instanceof \WP_Post ? Builder::article( $post ) : array();
+		}
+		$product = function_exists( 'wc_get_product' ) ? wc_get_product( get_queried_object_id() ) : null;
+		return $product instanceof \WC_Product ? Builder::product_brand( $product ) : array();
+	}
+
+	/**
+	 * An item's kind, from its `@type` (a string or a list).
+	 *
+	 * @param mixed $item An item.
+	 */
+	private static function kind_of( $item ): string {
+		if ( ! is_array( $item ) ) {
+			return '';
+		}
+		$types = array_filter( (array) ( $item['@type'] ?? array() ), 'is_string' );
+		return Rules::kind_of( array_values( $types ) );
+	}
+
+	/**
+	 * The item at a path.
+	 *
+	 * @param array<int|string, mixed>                 $data Their data.
+	 * @param array{0: int|string, 1: int|string|null} $path Key, and index in its `@graph`.
+	 * @return array<string, mixed>
+	 */
+	private static function get( array $data, array $path ): array {
+		$item = null === $path[1] ? $data[ $path[0] ] : $data[ $path[0] ]['@graph'][ $path[1] ];
+		return is_array( $item ) ? $item : array();
+	}
+
+	/**
+	 * Replace the item at a path.
+	 *
+	 * @param array<int|string, mixed>                 $data Their data.
+	 * @param array{0: int|string, 1: int|string|null} $path Key, and index in its `@graph`.
+	 * @param array<string, mixed>                     $item The completed item.
+	 * @return array<int|string, mixed>
+	 */
+	private static function set( array $data, array $path, array $item ): array {
+		if ( null === $path[1] ) {
+			$data[ $path[0] ] = $item;
+		} else {
+			$data[ $path[0] ]['@graph'][ $path[1] ] = $item;
+		}
 		return $data;
 	}
 }
