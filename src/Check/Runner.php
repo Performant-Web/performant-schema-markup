@@ -11,6 +11,7 @@ use InvalidArgumentException;
 use Performant\SchemaMarkup\EventLog;
 use Performant\SchemaMarkup\Jobs;
 use Performant\SchemaMarkup\Pages;
+use Performant\SchemaMarkup\Plan;
 use WP_Error;
 
 /**
@@ -53,7 +54,7 @@ final class Runner {
 			'checked'     => gmdate( 'Y-m-d H:i:s' ),
 			'stale'       => 0,
 		);
-		$row = array_merge( $row, 200 === $answer['code'] ? self::read( $answer, $row ) : self::failed( $answer, $row['object_id'] ) );
+		$row = array_merge( $row, 200 === $answer['code'] ? self::read( $answer, $row, self::sample_kinds( $page ) ) : self::failed( $answer, $row['object_id'] ) );
 
 		Pages::save( $row );
 		return $row;
@@ -73,7 +74,48 @@ final class Runner {
 		if ( null === $page ) {
 			return new WP_Error( 'perfschema_not_a_page', __( "That address isn't a published page of this site.", 'performant-schema-markup' ), array( 'status' => 400 ) );
 		}
-		return self::check( $page, Fetcher::new_token() );
+		$row = self::check( $page, Fetcher::new_token() );
+		foreach ( self::sample_kinds( $page ) as $kind ) {
+			Plan::recompute_left_out( $kind );
+		}
+		return $row;
+	}
+
+	/**
+	 * The kinds a page is a sample page of: the home page for `organization`, else its `sample` list.
+	 *
+	 * @param array<string, mixed> $page An inventory entry.
+	 * @return string[]
+	 */
+	private static function sample_kinds( array $page ): array {
+		if ( 'home' === ( $page['object_type'] ?? '' ) ) {
+			return array( 'organization' );
+		}
+		return array_values( array_map( 'strval', (array) ( $page['sample'] ?? array() ) ) );
+	}
+
+	/**
+	 * Whether each shown property of what we would print for a sample page is on the page (SPEC F4).
+	 *
+	 * @param string[]             $kinds Kinds the page is a sample page of.
+	 * @param int                  $id    Post ID.
+	 * @param array<string, mixed> $page  Extractor::extract()'s result.
+	 * @return array<string, array<string, string>>
+	 */
+	private static function shown( array $kinds, int $id, array $page ): array {
+		$out = array();
+		foreach ( $kinds as $kind ) {
+			$item = Plan::ours_for( $kind, $id );
+			foreach ( 'product' === $kind ? array( 'brand' ) : Rules::SHOWN[ $kind ] as $property ) {
+				$value = $item[ $property ] ?? null;
+				if ( null === $value || '' === $value || array() === $value ) {
+					$out[ $kind ][ $property ] = 'no_value';
+				} else {
+					$out[ $kind ][ $property ] = Visible::is_shown( $property, $value, (string) $page['text'], (array) $page['images'] ) ? 'shown' : 'not_shown';
+				}
+			}
+		}
+		return $out;
 	}
 
 	/**
@@ -81,9 +123,10 @@ final class Runner {
 	 *
 	 * @param array<string, mixed> $answer Fetcher::fetch()'s result.
 	 * @param array<string, mixed> $row    The row so far.
+	 * @param string[]             $kinds  Kinds the page is a sample page of.
 	 * @return array<string, mixed>
 	 */
-	private static function read( array $answer, array $row ): array {
+	private static function read( array $answer, array $row, array $kinds ): array {
 		$page   = Extractor::extract( (string) $answer['body'], ! empty( $answer['truncated'] ) );
 		$result = Validator::page(
 			$page,
@@ -100,6 +143,9 @@ final class Runner {
 			'marker'      => $page['marker'],
 			'not_checked' => $result['not_checked'],
 		);
+		if ( array() !== $kinds ) {
+			$detail['shown'] = self::shown( $kinds, $row['object_id'], $page );
+		}
 		return array(
 			'status'   => $result['status'],
 			'severity' => $result['severity'],

@@ -216,15 +216,20 @@ final class Settings {
 
 		$settings = self::get();
 		$old      = OrganizationForm::shown_values( $before );
+		$held_now = false;
 		foreach ( OrganizationForm::shown_values( $details ) as $property => $value ) {
 			$was = $settings['left_out']['organization'][ $property ] ?? null;
 			if ( '' === $value ) {
 				$settings = 'hand' === $was ? $settings : self::with_left_out( $settings, 'organization', $property, null );
 			} elseif ( $value !== $old[ $property ] ) {
 				$settings = self::with_left_out( $settings, 'organization', $property, 'held' );
+				$held_now = true;
 			}
 		}
 		$settings['org_name'] = self::org_name_flag( $details, $settings );
+		if ( $held_now ) {
+			self::stamp_hold();
+		}
 		return self::save( $settings );
 	}
 
@@ -246,10 +251,29 @@ final class Settings {
 			update_option( self::ORG_OPTION, $details, false );
 			if ( '' !== $details['name'] ) {
 				$settings = self::with_left_out( $settings, 'organization', 'name', 'held' );
+				self::stamp_hold();
 			}
 			$settings['org_name'] = self::org_name_flag( $details, $settings );
 		}
 		self::save( $settings );
+	}
+
+	/**
+	 * Set the organisation flag again from the stored details and the left-out list (a held name is released).
+	 */
+	public static function refresh_org_name(): void {
+		$settings             = self::get();
+		$settings['org_name'] = self::org_name_flag( self::organization(), $settings );
+		self::save( $settings );
+	}
+
+	/**
+	 * Note when an organisation value was held, so only a later home check can release it (F4).
+	 */
+	private static function stamp_hold(): void {
+		$state = get_option( 'perfschema_state', array() );
+		$state = is_array( $state ) ? $state : array();
+		update_option( 'perfschema_state', array_merge( $state, array( 'held_at' => gmdate( 'Y-m-d H:i:s' ) ) ), false );
 	}
 
 	/**
