@@ -33,6 +33,7 @@ final class Plugin {
 		Rest::register();
 		Admin\Screen::register();
 		Output\Printer::register();
+		Cli::register();
 		Jobs::register(
 			'check',
 			array(

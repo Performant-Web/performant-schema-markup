@@ -15,8 +15,15 @@ Performant Schema Markup is in development and not yet released.
 
 The plugin's screen is under Tools → Schema Markup. Nothing is checked until you press Check now there: the plugin then reads each of your pages, from your own site only, and lists the structured data it found with what to fix.
 
+== Frequently Asked Questions ==
+
+= Can I run it from WP-CLI? =
+
+Yes. `wp performant-schema check` checks every page and prints the count per status; `wp performant-schema check --url=<page address>` checks one page and prints its findings. `wp performant-schema list [--status=<slug>] [--post_type=<type>] [--format=table|json|csv]` lists the checked pages, and `wp performant-schema show <address>` shows one page's items, findings and notes. Exit codes: 0 done, 1 refused (a check is already running, or the table is missing), 2 a wrong option or an address that is not a page of this site.
+
 == Changelog ==
 
 = 0.1.0 =
 * In development.
 * Tools → Schema Markup: the status header, Check now with progress and Cancel, and the Pages tab with each page's findings.
+* WP-CLI: `wp performant-schema check`, `list` and `show`.

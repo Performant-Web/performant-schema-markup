@@ -8,5 +8,7 @@ parameters:
 		- performant-schema-markup.php
 		- uninstall.php
 		- src
+	scanFiles:
+		- tests/phpstan-wpcli.php
 	bootstrapFiles:
 		- tests/phpstan-bootstrap.php

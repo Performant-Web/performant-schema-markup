@@ -292,7 +292,7 @@ final class Lifecycle {
 	/**
 	 * Whether the table exists (a real lookup, not the dbDelta result).
 	 */
-	private static function table_exists(): bool {
+	public static function table_exists(): bool {
 		global $wpdb;
 		$table = self::table();
 		return $table === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Verifying our own table.
