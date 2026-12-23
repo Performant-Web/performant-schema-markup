@@ -312,11 +312,15 @@ final class Pages {
 	}
 
 	/**
-	 * Set the stale-site flag with its reason; a later reason replaces an earlier one.
+	 * Set the stale-site flag with its reason; a later reason replaces an earlier one, except that `settings` never replaces a reason from outside.
 	 *
 	 * @param string $reason One of activated, plugins, theme, rules, settings.
 	 */
 	public static function mark_site_stale( string $reason ): void {
+		$current = self::site_stale();
+		if ( 'settings' === $reason && null !== $current && 'settings' !== $current['reason'] ) {
+			return; // Saving our own settings never lifts a reason from outside; only a check does.
+		}
 		self::update_state(
 			static fn( array $state ): array => array_merge(
 				$state,

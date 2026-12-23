@@ -87,6 +87,7 @@ class SettingsTest extends WP_UnitTestCase {
 				'article_types' => array( 'post' => 'A' ),
 				'org_name'      => 0,
 				'left_out'      => array(),
+				'on_once'       => 0,
 			),
 			Settings::get()
 		);

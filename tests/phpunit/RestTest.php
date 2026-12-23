@@ -105,6 +105,10 @@ class RestTest extends WP_UnitTestCase {
 			array( 'POST', '/check/cancel' ),
 			array( 'GET', '/status' ),
 			array( 'GET', '/pages' ),
+			array( 'POST', '/enable' ),
+			array( 'POST', '/disable' ),
+			array( 'POST', '/settings' ),
+			array( 'POST', '/organization' ),
 		);
 	}
 
@@ -115,6 +119,13 @@ class RestTest extends WP_UnitTestCase {
 			wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
 			$this->assertSame( 403, $this->call( $r[0], $r[1], array( 'url' => home_url( '/' ) ) )->get_status(), $r[1] );
 		}
+	}
+
+	public function test_an_unknown_kind_in_settings_is_a_400_naming_kinds(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$response = $this->call( 'POST', '/settings', array( 'kinds' => array( 'bogus' => true ) ) );
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'kinds', $response->get_data()['data']['field'] );
 	}
 
 	public function test_the_capability_filter_lets_an_editor_in(): void {

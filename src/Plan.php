@@ -127,6 +127,91 @@ final class Plan {
 	}
 
 	/**
+	 * Whether a kind may be switched on now (F4): plan, then ready, then stale.
+	 *
+	 * @param string $kind Kind slug.
+	 * @return true|\WP_Error
+	 */
+	public static function can_turn_on( string $kind ) {
+		if ( ! in_array( self::state()['plan'][ $kind ]['plan'] ?? '', array( 'complete', 'print' ), true ) ) {
+			return new \WP_Error( 'perfschema_plan_leave', self::line( $kind ), array( 'status' => 409 ) );
+		}
+		if ( empty( Settings::get()['ready'][ $kind ] ) ) {
+			return self::no_check();
+		}
+		return self::stale_error() ?? true;
+	}
+
+	/**
+	 * Switch on (F4): the first press sets each kind as its plan says, a later one only `enabled`.
+	 *
+	 * @return true|\WP_Error
+	 */
+	public static function switch_on() {
+		$settings = Settings::get();
+		if ( empty( self::state()['plan'] ) ) {
+			return self::no_check();
+		}
+		$error = self::stale_error();
+		if ( null !== $error ) {
+			return $error;
+		}
+		if ( empty( $settings['on_once'] ) ) {
+			foreach ( Settings::KINDS as $kind ) {
+				$allowed = self::can_turn_on( $kind );
+				Settings::set_kind( $kind, ! is_wp_error( $allowed ) );
+			}
+			Settings::set_on_once();
+		} else {
+			foreach ( Settings::KINDS as $kind ) {
+				if ( ! empty( $settings['kinds'][ $kind ] ) && empty( $settings['ready'][ $kind ] ) ) {
+					return self::no_check();
+				}
+			}
+		}
+		Settings::set_enabled( true );
+		return true;
+	}
+
+	/**
+	 * Switch everything off: never refused, the kind switches stay.
+	 */
+	public static function switch_off(): void {
+		Settings::set_enabled( false );
+	}
+
+	/**
+	 * The stored plan of every kind, each with its line.
+	 *
+	 * @return array<string, array<string, mixed>>
+	 */
+	public static function stored(): array {
+		$out = array();
+		foreach ( (array) ( self::state()['plan'] ?? array() ) as $kind => $entry ) {
+			$out[ $kind ] = array_merge( (array) $entry, array( 'line' => self::line( (string) $kind ) ) );
+		}
+		return $out;
+	}
+
+	/**
+	 * 409 `perfschema_no_check`.
+	 */
+	private static function no_check(): \WP_Error {
+		return new \WP_Error( 'perfschema_no_check', __( 'Run a check first.', 'performant-schema-markup' ), array( 'status' => 409 ) );
+	}
+
+	/**
+	 * 409 `perfschema_stale` while the site changed for a reason outside our settings.
+	 */
+	private static function stale_error(): ?\WP_Error {
+		$stale = Pages::site_stale();
+		if ( null === $stale || 'settings' === $stale['reason'] ) {
+			return null;
+		}
+		return new \WP_Error( 'perfschema_stale', __( 'Your plugins or theme changed since the last check. Check again, then switch on.', 'performant-schema-markup' ), array( 'status' => 409 ) );
+	}
+
+	/**
 	 * The "Left out: …" line of a kind, or null when its list is empty.
 	 *
 	 * @param string $kind Kind slug.
@@ -320,7 +405,7 @@ final class Plan {
 	 * @param string $kind     Kind slug.
 	 * @param string $property Property name.
 	 */
-	private static function invalid( string $kind, string $property ): ?\WP_Error {
+	public static function invalid( string $kind, string $property ): ?\WP_Error {
 		$allowed = 'product' === $kind ? array( 'brand' ) : ( in_array( $kind, Settings::KINDS, true ) ? Rules::SHOWN[ $kind ] : array() );
 		if ( in_array( $property, $allowed, true ) ) {
 			return null;

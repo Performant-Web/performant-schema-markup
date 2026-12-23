@@ -51,6 +51,7 @@ final class Settings {
 			'article_types' => array( 'post' => 'A' ),
 			'org_name'      => 0,
 			'left_out'      => array(),
+			'on_once'       => 0,
 		);
 	}
 
@@ -182,6 +183,25 @@ final class Settings {
 		$settings            = self::get();
 		$settings['enabled'] = $on ? 1 : 0;
 		self::save( $settings );
+	}
+
+	/**
+	 * Note that the first Switch on has been pressed (kept with "Keep data", so a reinstall resumes).
+	 */
+	public static function set_on_once(): void {
+		$settings            = self::get();
+		$settings['on_once'] = 1;
+		self::save( $settings );
+	}
+
+	/**
+	 * Why an article type can't be set (or null), without storing anything.
+	 *
+	 * @param string      $post_type Post type name.
+	 * @param string|null $type      Requested type, or null for none.
+	 */
+	public static function article_type_problem( string $post_type, ?string $type ): ?\WP_Error {
+		return null === $type ? null : self::article_type_error( self::get(), $post_type, $type );
 	}
 
 	/**
