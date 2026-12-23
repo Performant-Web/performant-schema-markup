@@ -172,4 +172,15 @@ class JobsTest extends WP_UnitTestCase {
 		Jobs::cancel( 't' );
 		$this->assertFalse( as_has_scheduled_action( 'perfschema_job_t', array(), 'perfschema' ) );
 	}
+
+	public function test_delete_all_leaves_no_action_scheduler_group() {
+		global $wpdb;
+		if ( ! function_exists( 'as_enqueue_async_action' ) ) {
+			$this->markTestSkipped( 'Action Scheduler is not loaded.' );
+		}
+		Jobs::start( 't' );
+		Jobs::delete_all();
+		$groups = $wpdb->prefix . 'actionscheduler_groups';
+		$this->assertSame( '0', (string) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$groups} WHERE slug = %s", 'perfschema' ) ), 'the perfschema group is gone' ); // phpcs:ignore WordPress.DB
+	}
 }

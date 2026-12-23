@@ -178,6 +178,39 @@ final class Jobs {
 		foreach ( self::names() as $name ) {
 			delete_option( self::hook( $name ) );
 		}
+		self::delete_action_scheduler_rows();
+	}
+
+	/**
+	 * Delete our Action Scheduler actions and then our group's row. Unscheduling only cancels an
+	 * action, and Action Scheduler never removes a group, so without this the group name stays in its
+	 * tables after uninstall (QUALITY §3.1). Only our own group is touched; it holds a few rows, and
+	 * the loop ends at the first empty page.
+	 */
+	private static function delete_action_scheduler_rows(): void {
+		global $wpdb;
+		if ( ! function_exists( 'as_get_scheduled_actions' ) || ! class_exists( 'ActionScheduler' ) ) {
+			return;
+		}
+		for ( $page = 0; $page < 100; $page++ ) {
+			$ids = as_get_scheduled_actions(
+				array(
+					'group'    => self::GROUP,
+					'per_page' => 100,
+				),
+				'ids'
+			);
+			if ( ! $ids ) {
+				break;
+			}
+			foreach ( $ids as $id ) {
+				\ActionScheduler::store()->delete_action( (string) $id );
+			}
+		}
+		$groups = $wpdb->prefix . 'actionscheduler_groups';
+		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $groups ) ) ) === $groups ) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Looking for Action Scheduler's table.
+			$wpdb->delete( $groups, array( 'slug' => self::GROUP ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Action Scheduler has no call that removes a group.
+		}
 	}
 
 	/**
