@@ -1,0 +1,187 @@
+<?php
+/**
+ * Builds our own Organization and Article items (SPEC §8 F5, §9).
+ *
+ * @package Performant\SchemaMarkup
+ */
+
+namespace Performant\SchemaMarkup\Output;
+
+use Performant\SchemaMarkup\Settings;
+
+/**
+ * Makes the two whole items, runs the developer filters, then drops the left-out properties.
+ * It prints and merges nothing; no HTTP request.
+ */
+final class Builder {
+
+	/**
+	 * Request-scoped copy of the organisation details (one query at most).
+	 *
+	 * @var array<string,mixed>|null
+	 */
+	private static ?array $details = null;
+
+	/**
+	 * Forget the kept organisation details (tests, and after the form is saved).
+	 */
+	public static function reset(): void {
+		self::$details = null;
+	}
+
+	/**
+	 * Our Organization item, or an empty array when there is none to print.
+	 *
+	 * @param bool $apply_left_out False for the "shown" answers, which ignore the left-out list (F4).
+	 * @return array<string,mixed>
+	 */
+	public static function organization( bool $apply_left_out = true ): array {
+		self::$details = self::$details ?? Settings::organization();
+		$item          = self::organization_item( self::$details );
+		if ( array() !== $item ) {
+			$item = self::filtered( apply_filters( 'perfschema_organization', $item ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Our prefix.
+		}
+		return $apply_left_out ? self::without_left_out( 'organization', $item, 'name' ) : $item;
+	}
+
+	/**
+	 * Our Article item for a post, or an empty array when there is none to print.
+	 *
+	 * @param \WP_Post $post           The post.
+	 * @param bool     $apply_left_out False for the "shown" answers, which ignore the left-out list (F4).
+	 * @return array<string,mixed>
+	 */
+	public static function article( \WP_Post $post, bool $apply_left_out = true ): array {
+		$type = Settings::article_type( $post->post_type );
+		if ( null === $type || post_password_required( $post ) ) {
+			return array();
+		}
+		$item = self::filtered( apply_filters( 'perfschema_article', self::article_item( $post, $type ), $post ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Our prefix.
+		if ( ! isset( $item['headline'] ) || '' === $item['headline'] ) {
+			return array();
+		}
+		return $apply_left_out ? self::without_left_out( 'article', $item, 'headline' ) : $item;
+	}
+
+	/**
+	 * The Organization before filters.
+	 *
+	 * @param array<string,mixed> $details Organisation details.
+	 * @return array<string,mixed>
+	 */
+	private static function organization_item( array $details ): array {
+		if ( '' === (string) $details['name'] ) {
+			return array();
+		}
+		$home = home_url( '/' );
+		$item = array(
+			'@id'   => $home . '#/perfschema/organization',
+			'@type' => 'Organization',
+			'name'  => (string) $details['name'],
+			'url'   => $home,
+		);
+		$logo = is_array( $details['logo'] ) ? (string) ( $details['logo']['url'] ?? '' ) : '';
+		if ( '' !== $logo ) {
+			$item['logo'] = $logo;
+		}
+		$links = array_values( array_filter( array_map( 'strval', (array) $details['same_as'] ), static fn( string $link ): bool => '' !== $link ) );
+		if ( array() !== $links ) {
+			$item['sameAs'] = $links;
+		}
+		foreach ( array( 'telephone', 'email' ) as $field ) {
+			if ( '' !== (string) $details[ $field ] ) {
+				$item[ $field ] = (string) $details[ $field ];
+			}
+		}
+		$address = self::address( $details );
+		if ( array() !== $address ) {
+			$item['address'] = $address;
+		}
+		return $item;
+	}
+
+	/**
+	 * The PostalAddress holding only the filled parts, or an empty array.
+	 *
+	 * @param array<string,mixed> $details Organisation details.
+	 * @return array<string,string>
+	 */
+	private static function address( array $details ): array {
+		$map     = array(
+			'street_address' => 'streetAddress',
+			'locality'       => 'addressLocality',
+			'region'         => 'addressRegion',
+			'postal_code'    => 'postalCode',
+			'country'        => 'addressCountry',
+		);
+		$address = array();
+		foreach ( $map as $field => $property ) {
+			if ( '' !== (string) $details[ $field ] ) {
+				$address[ $property ] = (string) $details[ $field ];
+			}
+		}
+		return array() === $address ? array() : array_merge( array( '@type' => 'PostalAddress' ), $address );
+	}
+
+	/**
+	 * The Article before filters.
+	 *
+	 * @param \WP_Post $post The post.
+	 * @param string   $type The article type.
+	 * @return array<string,mixed>
+	 */
+	private static function article_item( \WP_Post $post, string $type ): array {
+		$permalink = (string) get_permalink( $post );
+		$title     = html_entity_decode( wp_strip_all_tags( get_the_title( $post ) ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		$published = get_post_datetime( $post, 'date' );
+		$modified  = get_post_datetime( $post, 'modified' );
+		$author_id = (int) $post->post_author;
+		$item      = array(
+			'@id'              => $permalink . '#/perfschema/article',
+			'@type'            => $type,
+			'headline'         => $title,
+			'datePublished'    => $published ? $published->format( DATE_ATOM ) : '',
+			'dateModified'     => $modified ? $modified->format( DATE_ATOM ) : '',
+			'author'           => array(
+				'@type' => 'Person',
+				'name'  => (string) get_the_author_meta( 'display_name', $author_id ),
+				'url'   => get_author_posts_url( $author_id ),
+			),
+			'mainEntityOfPage' => $permalink,
+		);
+		$image     = has_post_thumbnail( $post ) ? wp_get_attachment_image_url( (int) get_post_thumbnail_id( $post ), 'full' ) : false;
+		if ( $image ) {
+			$item['image'] = array( $image );
+		}
+		return array_filter(
+			$item,
+			static fn( $value ): bool => '' !== $value
+		);
+	}
+
+	/**
+	 * A filter's result as an item: non-arrays become empty.
+	 *
+	 * @param mixed $item Filter result.
+	 * @return array<string,mixed>
+	 */
+	private static function filtered( $item ): array {
+		return is_array( $item ) ? $item : array();
+	}
+
+	/**
+	 * Remove the left-out properties; the whole item goes when its required property is on the list.
+	 *
+	 * @param string              $kind     Kind slug.
+	 * @param array<string,mixed> $item     The item.
+	 * @param string              $required The property without which nothing is printed.
+	 * @return array<string,mixed>
+	 */
+	private static function without_left_out( string $kind, array $item, string $required ): array {
+		$left_out = Settings::left_out( $kind );
+		if ( array() === $item || isset( $left_out[ $required ] ) ) {
+			return array();
+		}
+		return array_diff_key( $item, $left_out );
+	}
+}
