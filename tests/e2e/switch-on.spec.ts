@@ -7,9 +7,10 @@ import { installLab, removeLab, setLab } from './utils/lab';
 const SCREEN = '/wp-admin/tools.php?page=performant-schema-markup';
 const PHONE = '+1 555 0100';
 
+// The name is the site title, which the lab theme shows on the home page; the phone is in its footer.
 function forgetRun(): void {
 	testsCli(
-		`wp eval 'Performant\\SchemaMarkup\\Pages::delete_not_in( array() ); delete_option( "perfschema_state" ); delete_option( "perfschema_settings" ); update_option( "perfschema_organization", array( "name" => "Schema Lab", "telephone" => "${ PHONE }" ) );'`
+		`wp eval 'Performant\\SchemaMarkup\\Pages::delete_not_in( array() ); delete_option( "perfschema_state" ); delete_option( "perfschema_settings" ); update_option( "perfschema_organization", array( "name" => get_bloginfo( "name" ), "telephone" => "${ PHONE }" ) );'`
 	);
 }
 
