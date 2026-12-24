@@ -117,6 +117,16 @@ class PrinterTest extends WP_UnitTestCase {
 		$this->assertSame( $data['found']['yoast'], $read['marker']['found']['yoast'] );
 	}
 
+	/**
+	 * The marker's data, read by pattern so a change of framing fails loudly.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private function marker_json(): array {
+		$this->assertSame( 1, preg_match( '/^<!-- perfschema-check (.*) -->$/', Printer::marker(), $m ) );
+		return json_decode( $m[1], true );
+	}
+
 	private function on( array $kinds = array( 'article', 'organization' ) ): void {
 		Settings::set_enabled( true );
 		foreach ( $kinds as $kind ) {
@@ -179,7 +189,7 @@ class PrinterTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( '</script', $m[1], 'Nothing in the data closes our script early.' );
 		$data = json_decode( $m[1], true );
 		$this->assertStringNotContainsString( '<', $data['@graph'][0]['headline'] );
-		$this->assertSame( array( 'article' ), json_decode( substr( Printer::marker(), 21, -4 ), true )['printed'] );
+		$this->assertSame( array( 'article' ), $this->marker_json()['printed'] );
 	}
 
 	public function test_yoast_fired_prints_nothing_and_added_reads_back(): void {
@@ -192,14 +202,93 @@ class PrinterTest extends WP_UnitTestCase {
 		$this->assertSame( '', ob_get_clean() );
 		Printer::added( 'organization', array( 'telephone', 'logo' ) );
 		Printer::printed( 'article' );
-		$data = json_decode( substr( Printer::marker(), 21, -4 ), true );
+		$data = $this->marker_json();
 		$this->assertSame( array( 'organization' => array( 'telephone', 'logo' ) ), $data['added'] );
 		$this->assertSame( array( 'article' ), $data['printed'] );
+	}
+
+	public function test_wanted_cases_that_give_nothing_or_more(): void {
+		$this->on();
+		$page = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		$this->go_to( get_permalink( $page ) );
+		$this->assertSame( array(), Printer::wanted(), 'A page has no article type.' );
+
+		register_post_type( 'perfschema_pend', array( 'public' => true ) );
+		Settings::set_article_type( 'perfschema_pend', 'Article' );
+		$pending = self::factory()->post->create( array( 'post_type' => 'perfschema_pend' ) );
+		$this->go_to( get_permalink( $pending ) );
+		$this->assertSame( array(), Printer::wanted(), 'A pending post type waits for a check.' );
+		unregister_post_type( 'perfschema_pend' );
+
+		$split = self::factory()->post->create( array( 'post_content' => 'One<!--nextpage-->Two' ) );
+		$this->go_to( add_query_arg( 'page', 2, get_permalink( $split ) ) );
+		$this->assertSame( 2, (int) get_query_var( 'page' ) );
+		$this->assertSame( array(), Printer::wanted(), 'Page 2 of a split post.' );
+
+		Settings::set_kind( 'article', false );
+		Printer::reset();
+		$this->go_to( get_permalink( self::factory()->post->create() ) );
+		$this->assertSame( array(), Printer::wanted(), 'Article kind off.' );
+	}
+
+	public function test_wanted_static_front_page_with_article_type_gives_both(): void {
+		$this->on();
+		Settings::set_article_type( 'page', 'Article' );
+		Settings::clear_pending( 'page' );
+		$front = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $front );
+		$this->go_to( home_url( '/' ) );
+		$wanted = Printer::wanted();
+		sort( $wanted ); // The issue compares kinds, not order.
+		$this->assertSame( array( 'article', 'organization' ), $wanted );
+	}
+
+	public function test_wanted_single_product_gives_product(): void {
+		$this->assertTrue( class_exists( 'WooCommerce' ), 'WooCommerce must be active (SPEC §12).' );
+		$this->on( array( 'product' ) );
+		$product = self::factory()->post->create( array( 'post_type' => 'product' ) );
+		$this->go_to( get_permalink( $product ) );
+		$this->assertSame( array( 'product' ), Printer::wanted() );
+	}
+
+	public function test_marker_with_every_field_at_its_cap_stays_in_2kb(): void {
+		foreach ( array_keys( Rules::KINDS ) as $kind ) {
+			Printer::printed( $kind );
+		}
+		// What the adapters add: ten of our properties on each of the three kinds they merge into.
+		$props = array( 'headline', 'datePublished', 'dateModified', 'author', 'image', 'telephone', 'logo', 'sameAs', 'address', 'brand' );
+		foreach ( array( 'article', 'organization', 'product' ) as $kind ) {
+			Printer::added( $kind, $props );
+		}
+		$items = array();
+		for ( $i = 0; $i < 60; $i++ ) {
+			$items[] = array(
+				'@type' => 'Article',
+				'@id'   => 'https://example.test/#id' . $i,
+			);
+		}
+		foreach ( array( 'yoast', 'rankmath', 'woocommerce' ) as $source ) {
+			Printer::fired( $source );
+			Printer::found( $source, $items );
+		}
+		$this->assertLessThanOrEqual( 2048, strlen( Printer::marker() ) );
+		$this->assertSame( array_keys( Rules::KINDS ), $this->marker_json()['printed'] );
 	}
 
 	public function test_off_hooks_nothing_without_token(): void {
 		unset( $_GET['perfschema_check'] );
 		Printer::register();
 		$this->assertFalse( has_action( 'wp_head', array( Printer::class, 'print_block' ) ) );
+	}
+
+	public function test_off_with_a_valid_token_prints_only_the_marker(): void {
+		$this->on();
+		Settings::set_enabled( false );
+		Printer::start( Fetcher::new_token() );
+		$this->go_to( get_permalink( self::factory()->post->create() ) );
+		$this->assertFalse( has_action( 'wp_head', array( Printer::class, 'print_block' ) ) );
+		$this->assertNotFalse( has_action( 'wp_footer', array( Printer::class, 'print_marker' ) ) );
+		$this->assertSame( array(), $this->marker_json()['printed'] );
 	}
 }
