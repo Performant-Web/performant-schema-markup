@@ -97,7 +97,26 @@ class PlanTest extends WP_UnitTestCase {
 		return get_option( 'perfschema_state' );
 	}
 
+	/**
+	 * Drive Plan's WooCommerce check without installing or removing it.
+	 *
+	 * @param bool $active Whether WooCommerce counts as active.
+	 */
+	private function woocommerce( bool $active ): void {
+		add_filter( 'perfschema_woocommerce_active', $active ? '__return_true' : '__return_false' );
+	}
+
+	/**
+	 * A product sample page: a post with the product kind.
+	 *
+	 * @param array $items Items as stored.
+	 */
+	private function product_page( array $items ): void {
+		$this->page( 'product', $items );
+	}
+
 	public function test_nothing_printed_prints_ours(): void {
+		$this->woocommerce( false );
 		$this->page( 'home', array() );
 		$this->page( 'article', array() );
 		$state = $this->run_plan();
@@ -105,6 +124,8 @@ class PlanTest extends WP_UnitTestCase {
 		$this->assertSame( 'none', $state['plan']['organization']['reason'] );
 		$this->assertSame( 'print', $state['plan']['article']['plan'] );
 		$this->assertSame( 'na', $state['plan']['product']['plan'] );
+		$this->assertSame( 'no_woocommerce', $state['plan']['product']['reason'] );
+		$this->assertSame( 'Needs WooCommerce.', Plan::line( 'product' ) );
 		$this->assertSame( 1, Settings::get()['ready']['article'] );
 		$this->assertSame( 'Not on your site yet. We\'ll add it.', Plan::line( 'article' ) );
 	}
@@ -197,5 +218,100 @@ class PlanTest extends WP_UnitTestCase {
 		$this->assertSame( 'no_post', $state['plan']['article']['reason'] );
 		$this->assertSame( 'No published Posts yet.', Plan::line( 'article' ) );
 		$this->assertSame( array(), $state['switched_off'] );
+	}
+
+	public function test_woocommerce_item_completes_all_three_kinds(): void {
+		$this->woocommerce( true );
+		$this->page( 'home', array( $this->item( 'Organization', 'yoast' ) ) );
+		$this->page( 'article', array( $this->item( 'Article', 'yoast' ) ) );
+		$this->product_page( array( $this->item( 'Product', 'woocommerce' ) ) );
+		$state = $this->run_plan();
+		foreach ( array( 'organization', 'article', 'product' ) as $kind ) {
+			$this->assertSame( 'complete', $state['plan'][ $kind ]['plan'] );
+			$this->assertSame( 1, Settings::get()['ready'][ $kind ] );
+		}
+		$this->assertSame( array( 'woocommerce' ), $state['plan']['product']['sources'] );
+		$this->assertStringStartsWith( 'Printed by WooCommerce.', Plan::line( 'product' ) );
+	}
+
+	public function test_woocommerce_without_a_product_page_is_na(): void {
+		$this->woocommerce( true );
+		$state = $this->run_plan();
+		$this->assertSame( 'na', $state['plan']['product']['plan'] );
+		$this->assertSame( 'no_product', $state['plan']['product']['reason'] );
+		$this->assertSame( 'No published product yet.', Plan::line( 'product' ) );
+	}
+
+	public function test_a_product_page_without_a_product_item_says_what_woocommerce_does(): void {
+		$this->woocommerce( true );
+		$this->product_page( array() );
+		$state = $this->run_plan();
+		$this->assertSame( 'complete', $state['plan']['product']['plan'] );
+		$this->assertSame( 'no_product_item', $state['plan']['product']['reason'] );
+		$this->assertStringStartsWith( 'WooCommerce prints Product for products that have a price.', Plan::line( 'product' ) );
+	}
+
+	public function test_no_article_type_is_na(): void {
+		Settings::set_article_type( 'post', null );
+		$this->page( 'article', array() );
+		$state = $this->run_plan();
+		$this->assertSame( 'na', $state['plan']['article']['plan'] );
+		$this->assertSame( 'no_article_type', $state['plan']['article']['reason'] );
+		$this->assertSame( 'No post type is set to an article type.', Plan::line( 'article' ) );
+	}
+
+	public function test_a_known_item_missing_properties_lists_what_we_add(): void {
+		$id   = $this->page( 'article', array( array_merge( $this->item( 'Article', 'yoast' ), array( 'properties' => array() ) ) ) );
+		$keys = array_values( array_filter( array_keys( Plan::ours_for( 'article', $id ) ), static fn( $k ) => '@' !== substr( (string) $k, 0, 1 ) ) );
+		$this->assertGreaterThanOrEqual( 2, count( $keys ) );
+		$state = $this->run_plan();
+		$this->assertSame( $keys, $state['plan']['article']['adds'] );
+		$this->assertSame( 'Printed by Yoast SEO. We add only what it lacks: ' . implode( ', ', $keys ) . '.', Plan::line( 'article' ) );
+	}
+
+	public function test_a_known_item_with_every_property_adds_nothing(): void {
+		$probe = self::factory()->post->create();
+		$keys  = array_keys( Plan::ours_for( 'article', $probe ) );
+		$this->page( 'article', array( array_merge( $this->item( 'Article', 'yoast' ), array( 'properties' => $keys ) ) ) );
+		$state = $this->run_plan();
+		$this->assertSame( array(), $state['plan']['article']['adds'] );
+		$this->assertSame( 'Printed by Yoast SEO. Nothing to add.', Plan::line( 'article' ) );
+	}
+
+	public function test_pending_clears_for_a_checked_type_and_stays_for_a_failed_one(): void {
+		register_post_type( 'perfpage', array( 'public' => true ) );
+		Settings::set_article_type( 'post', 'BlogPosting' );
+		Settings::set_article_type( 'perfpage', 'BlogPosting' );
+		$this->page( 'article', array() );
+		$page_id       = self::factory()->post->create( array( 'post_type' => 'perfpage' ) );
+		$url           = (string) get_permalink( $page_id );
+		$this->pages[] = array(
+			'url'         => $url,
+			'object_type' => 'post',
+			'object_id'   => $page_id,
+			'post_type'   => 'perfpage',
+			'sample'      => array( 'article' ),
+		);
+		Pages::save(
+			array(
+				'url'         => $url,
+				'object_type' => 'post',
+				'object_id'   => $page_id,
+				'post_type'   => 'perfpage',
+				'status'      => 'failed',
+				'detail'      => array(),
+			)
+		);
+		$this->run_plan();
+		$this->assertFalse( Settings::is_pending( 'post' ) );
+		$this->assertTrue( Settings::is_pending( 'perfpage' ) );
+		unregister_post_type( 'perfpage' );
+	}
+
+	public function test_a_printing_kind_keeps_its_ready_mark(): void {
+		Settings::set_ready( 'article', true );
+		$this->page( 'article', array( $this->item( 'Article', 'ours' ) ) );
+		$this->run_plan();
+		$this->assertSame( 1, Settings::get()['ready']['article'] );
 	}
 }
