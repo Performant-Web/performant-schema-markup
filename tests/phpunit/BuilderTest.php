@@ -149,7 +149,7 @@ class BuilderTest extends WP_UnitTestCase {
 
 	private function branded( array $brands ): \WC_Product {
 		if ( ! class_exists( 'WooCommerce' ) ) {
-			$this->markTestSkipped( 'WooCommerce is not active.' );
+			$this->fail( 'WooCommerce must be active (SPEC §12; .dev.env WOOCOMMERCE=on).' );
 		}
 		$product = new \WC_Product_Simple();
 		$product->set_name( 'Lab coat' );

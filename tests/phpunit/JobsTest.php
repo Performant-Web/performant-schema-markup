@@ -196,9 +196,13 @@ class JobsTest extends WP_UnitTestCase {
 	public function test_cancel_during_run_clears_watchdog() {
 		Jobs::start( 't' );
 		do_action( 'perfschema_job_t' );
-		$this->assertNotFalse( wp_next_scheduled( 'perfschema_job_t' ) );
+		// With Action Scheduler loaded (WooCommerce bundles it) the watchdog is an AS action, not a WP-Cron event.
+		$has_watchdog = function_exists( 'as_has_scheduled_action' )
+			? static fn() => as_has_scheduled_action( 'perfschema_job_t', array(), 'perfschema' )
+			: static fn() => false !== wp_next_scheduled( 'perfschema_job_t' );
+		$this->assertTrue( $has_watchdog() );
 		Jobs::cancel( 't' );
-		$this->assertFalse( wp_next_scheduled( 'perfschema_job_t' ) );
+		$this->assertFalse( $has_watchdog() );
 	}
 
 	public function test_cancel_leaves_no_pending_action_in_group() {

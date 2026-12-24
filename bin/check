@@ -86,6 +86,14 @@ in_stack() {
 	dev shell "$1" </dev/null
 }
 
+# WP-CLI as the web server user, for the scripts in_stack runs, with 512M as the e2e
+# tests' own WP-CLI has: with WooCommerce on (.dev.env, #35) a plain `wp` call passes
+# the CLI's 128M on the dev image, and the fatal failed every run's debug.log check
+# (performant-3d-viewer#181). The image's WP-CLI is a phar, which ignores
+# WP_CLI_PHP_ARGS, so the limit goes to php -d. The site's own limit is unchanged.
+# shellcheck disable=SC2016 # expands inside the stack
+WP_WWW='runuser -u www-data -- php -d memory_limit=512M "$(command -v wp)"'
+
 # Container paths to repo paths, so file:line is clickable.
 relpaths() {
 	sed -e "s#$PLUGIN/##g"
@@ -264,7 +272,7 @@ check_e2e() {
 		mkdir -p /var/www/html/wp-content/mu-plugins /var/www/html/wp-content/uploads &&
 		chown -R www-data:www-data /var/www/html/wp-content/mu-plugins /var/www/html/wp-content/uploads &&
 		runuser -u www-data -- env HOME=/tmp/perfcron-e2e WP_ARTIFACTS_PATH=/tmp/perfcron-e2e \
-			WP_BASE_URL=\"\$(runuser -u www-data -- wp option get home)\" PERFSCHEMA_WP_ROOT=/var/www/html PERFCRON_BROWSER_CHANNEL=chromium \
+			WP_BASE_URL=\"\$($WP_WWW option get home)\" PERFSCHEMA_WP_ROOT=/var/www/html PERFCRON_BROWSER_CHANNEL=chromium \
 			node_modules/.bin/playwright test --reporter=list ${CI:+--retries=1} ${E2E_OPTIONS:-} $specs"
 	counts="$(grep -E '^ *[0-9]+ (passed|failed|flaky|skipped)' "$LOGS/playwright.log" | sed 's/^ *//; s/ (.*//' | paste -sd, - | sed 's/,/, /g' || true)"
 	e2e_ci_details
@@ -285,13 +293,13 @@ check_e2e() {
 check_budget() {
 	local line
 	# shellcheck disable=SC2016 # expands inside the stack
-	if ! in_stack 'runuser -u www-data -- wp help profile' >/dev/null 2>&1; then
+	if ! in_stack "$WP_WWW help profile" >/dev/null 2>&1; then
 		skip Budget "wp profile isn't in this image yet"
 		return 0
 	fi
 	# shellcheck disable=SC2016 # expands inside the stack
 	step budget budget.log 'set -e
-		w() { runuser -u www-data -- wp "$@"; }
+		w() { '"$WP_WWW"' "$@"; }
 		net=""; [ "$(w eval "echo is_multisite() ? 1 : 0;")" = 1 ] && net=--network
 		queries() { w profile stage --fields=stage,query_count --format=csv | awk -F, "NR > 1 { s += \$2 } END { print s + 0 }"; }
 		lower() { a=$(queries); b=$(queries); [ "$a" -le "$b" ] && echo "$a" || echo "$b"; }
@@ -323,7 +331,7 @@ check_plugin_check() {
 	fi
 	# shellcheck disable=SC2016 # expands inside the stack
 	step plugin-check plugin-check.log 'set -e
-		w() { runuser -u www-data -- wp "$@"; }
+		w() { '"$WP_WWW"' "$@"; }
 		P=/var/www/html/wp-content/plugins
 		D=$P/performant-schema-markup-dist
 		net=""; [ "$(w eval "echo is_multisite() ? 1 : 0;")" = 1 ] && net=--network

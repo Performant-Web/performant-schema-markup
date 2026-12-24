@@ -88,7 +88,7 @@ class PagesTest extends WP_UnitTestCase {
 
 	private function need_woo(): void {
 		if ( ! $this->seed['woocommerce'] ) {
-			$this->markTestSkipped( 'WooCommerce is not active.' );
+			$this->fail( 'WooCommerce must be active (SPEC §12; .dev.env WOOCOMMERCE=on).' );
 		}
 	}
 
@@ -139,8 +139,8 @@ class PagesTest extends WP_UnitTestCase {
 		$this->assertSame( 12, $inv['total'] );
 		$this->assertCount( 5, $inv['pages'] );
 		$rest = array_slice( $this->ids( $inv ), 3 );
-		// Newest of the rest: page two, then page one.
-		$this->assertSame( array( $this->seed['pages'][1], $this->seed['pages'][0] ), $rest );
+		// Newest of the rest: the products are the newest posts, and the newest of them is a sample: product two, then product one.
+		$this->assertSame( array( $this->seed['products'][1], $this->seed['products'][0] ), $rest );
 
 		remove_all_filters( 'perfschema_max_urls' );
 		add_filter( 'perfschema_max_urls', static fn() => 1 );
