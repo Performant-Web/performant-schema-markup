@@ -76,6 +76,8 @@ final class Runner {
 		}
 		$row = self::check( $page, Fetcher::new_token() );
 		foreach ( self::sample_kinds( $page ) as $kind ) {
+			// The page just read is now the sample of its type, so its answer counts (SPEC F4).
+			Plan::add_sample( $kind, $row['url'], $row['post_type'] );
 			Plan::recompute_left_out( $kind );
 		}
 		return $row;

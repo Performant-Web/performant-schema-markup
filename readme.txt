@@ -125,6 +125,7 @@ Its options, table, event log and scheduled jobs are deleted. If you ticked "Kee
 * Yoast SEO and Rank Math: when either is active, our Organization (home page) and Article (single posts) go into their graph instead of a block of our own. Their item of that kind gets only the properties it lacks (a LocalBusiness counts as the organisation); when they have none, ours is added to their graph. Rank Math's Product gets the brand it lacks; a Product is never added.
 * WooCommerce: on a single product, WooCommerce's own Product gets the product's brand (`brand.name`, the first brand by name) when it has none. Developers can change the name with the `perfschema_product_brand` filter.
 * The plan and Switch on: nothing is printed until you switch on, and the plan shows what will be added.
+* A single check of a sample page (the newest post of a type, or the home page) updates the left-out list at once.
 * What is added: Organization on the home page, Article on posts, the brand on WooCommerce's Product; only what the page shows.
 * The Settings tab and the organisation details.
 * Copy diagnostics.
