@@ -82,6 +82,18 @@ class UninstallTest extends WP_UnitTestCase {
 		return $found;
 	}
 
+	/**
+	 * Rows for our group in the current site's Action Scheduler groups table; -1 when it has none.
+	 */
+	private function as_group_rows(): int {
+		global $wpdb;
+		$groups = $wpdb->prefix . 'actionscheduler_groups';
+		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $groups ) ) ) !== $groups ) { // phpcs:ignore WordPress.DB
+			return -1;
+		}
+		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$groups} WHERE slug = %s", 'perfschema' ) ); // phpcs:ignore WordPress.DB
+	}
+
 	private function table_rows(): int {
 		global $wpdb;
 		return (int) $wpdb->get_var( 'SELECT COUNT(*) FROM `' . Lifecycle::table() . '`' ); // phpcs:ignore WordPress.DB
@@ -123,6 +135,32 @@ class UninstallTest extends WP_UnitTestCase {
 		}
 		$this->assertNotFalse( get_option( 'perfschema_state' ) );
 		$this->assertSame( 1, $this->table_rows() );
+	}
+
+	public function test_multisite_deletes_only_the_current_sites_action_scheduler_group(): void {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Multisite only.' );
+		}
+		if ( ! class_exists( 'ActionScheduler_StoreSchema' ) || ! class_exists( 'ActionScheduler_LoggerSchema' ) || ! function_exists( 'as_enqueue_async_action' ) ) {
+			$this->fail( 'Action Scheduler must be loaded: WooCommerce bundles it (SPEC §12; .dev.env WOOCOMMERCE=on).' );
+		}
+		$this->populate();
+		$main = $this->as_group_rows();
+		$this->assertSame( 1, $main, 'the main site has our group' );
+		$second = self::factory()->blog->create();
+
+		switch_to_blog( $second );
+		// A new site gets Action Scheduler's tables on its first request; a test has none, so make them.
+		( new ActionScheduler_StoreSchema() )->register_tables( true );
+		( new ActionScheduler_LoggerSchema() )->register_tables( true );
+		$this->populate();
+		$this->assertSame( 1, $this->as_group_rows(), 'the second site has our group' );
+		Jobs::delete_all(); // What the uninstall walk runs on each site, here on the second only.
+		$this->assertSame( 0, $this->as_group_rows(), 'the second site\'s group is gone' );
+		restore_current_blog();
+
+		$this->assertSame( 1, $this->as_group_rows(), 'the main site\'s group stays' );
+		wp_delete_site( $second );
 	}
 
 	public function test_multisite_uninstall_honours_each_sites_keep_data(): void {

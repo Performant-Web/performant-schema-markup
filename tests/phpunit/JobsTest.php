@@ -257,13 +257,71 @@ class JobsTest extends WP_UnitTestCase {
 	}
 
 	public function test_delete_all_leaves_no_action_scheduler_group() {
-		global $wpdb;
-		if ( ! function_exists( 'as_enqueue_async_action' ) ) {
-			$this->markTestSkipped( 'Action Scheduler is not loaded.' );
+		if ( ! function_exists( 'as_schedule_single_action' ) || ! class_exists( 'ActionScheduler' ) ) {
+			$this->fail( 'Action Scheduler must be loaded: WooCommerce bundles it (SPEC §12; .dev.env WOOCOMMERCE=on).' );
 		}
-		Jobs::start( 't' );
+		$store    = \ActionScheduler::store();
+		$pending  = as_schedule_single_action( time() + HOUR_IN_SECONDS, 'perfschema_job_t', array( 1 ), 'perfschema' );
+		$complete = as_schedule_single_action( time() + HOUR_IN_SECONDS, 'perfschema_job_t', array( 2 ), 'perfschema' );
+		$canceled = as_schedule_single_action( time() + HOUR_IN_SECONDS, 'perfschema_job_t', array( 3 ), 'perfschema' );
+		$other    = as_schedule_single_action( time() + HOUR_IN_SECONDS, 'other_plugin_job', array(), 'perfschema-test-other' );
+		$store->mark_complete( $complete );
+		$store->cancel_action( $canceled );
+		$this->assertSame( 'complete', $store->get_status( $complete ) );
+		$this->assertSame( 'canceled', $store->get_status( $canceled ) );
+
+		// The call delete_all() relies on: with no status it returns every status.
+		$query = array(
+			'group'    => 'perfschema',
+			'per_page' => 100,
+		);
+		$ids   = array_map( 'intval', as_get_scheduled_actions( $query, 'ids' ) );
+		foreach ( array( $pending, $complete, $canceled ) as $id ) {
+			$this->assertContains( $id, $ids, 'no status means every status' );
+		}
+
+		$ours = $this->group_id( 'perfschema' );
 		Jobs::delete_all();
+
+		$this->assertSame( 0, $this->action_rows( $ours ), 'no action of any status is left in our group' );
+		$this->assertSame( 0, $this->group_rows( 'perfschema' ), 'the perfschema group is gone' );
+		$this->assertSame( 1, $this->action_rows( $this->group_id( 'perfschema-test-other' ) ), 'another group\'s action stays' );
+		$this->assertSame( 1, $this->group_rows( 'perfschema-test-other' ), 'another group\'s row stays' );
+		$this->assertSame( 'pending', $store->get_status( $other ) );
+	}
+
+	/**
+	 * Rows in Action Scheduler's actions table with a group ID, whatever the group table holds.
+	 *
+	 * @param int $group_id Group ID.
+	 */
+	private function action_rows( int $group_id ): int {
+		global $wpdb;
+		$actions = $wpdb->prefix . 'actionscheduler_actions';
+		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$actions} WHERE group_id = %d", $group_id ) ); // phpcs:ignore WordPress.DB
+	}
+
+	/**
+	 * A group's ID in Action Scheduler's groups table.
+	 *
+	 * @param string $group Group slug.
+	 */
+	private function group_id( string $group ): int {
+		global $wpdb;
 		$groups = $wpdb->prefix . 'actionscheduler_groups';
-		$this->assertSame( '0', (string) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$groups} WHERE slug = %s", 'perfschema' ) ), 'the perfschema group is gone' ); // phpcs:ignore WordPress.DB
+		$id     = (int) $wpdb->get_var( $wpdb->prepare( "SELECT group_id FROM {$groups} WHERE slug = %s", $group ) ); // phpcs:ignore WordPress.DB
+		$this->assertGreaterThan( 0, $id, "group {$group} exists" );
+		return $id;
+	}
+
+	/**
+	 * Rows in Action Scheduler's groups table for a slug.
+	 *
+	 * @param string $group Group slug.
+	 */
+	private function group_rows( string $group ): int {
+		global $wpdb;
+		$groups = $wpdb->prefix . 'actionscheduler_groups';
+		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$groups} WHERE slug = %s", $group ) ); // phpcs:ignore WordPress.DB
 	}
 }
