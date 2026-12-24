@@ -1,6 +1,6 @@
 <?php
 /**
- * WP-CLI: check, list and show (SPEC F7).
+ * WP-CLI: check, list, show, plan, enable and disable (SPEC F7).
  *
  * @package Performant\SchemaMarkup
  */
@@ -30,6 +30,9 @@ final class Cli {
 		\WP_CLI::add_command( 'performant-schema check', array( self::class, 'command_check' ) );
 		\WP_CLI::add_command( 'performant-schema list', array( self::class, 'command_list' ) );
 		\WP_CLI::add_command( 'performant-schema show', array( self::class, 'command_show' ) );
+		\WP_CLI::add_command( 'performant-schema plan', array( self::class, 'command_plan' ) );
+		\WP_CLI::add_command( 'performant-schema enable', array( self::class, 'command_enable' ) );
+		\WP_CLI::add_command( 'performant-schema disable', array( self::class, 'command_disable' ) );
 	}
 
 	/**
@@ -131,6 +134,57 @@ final class Cli {
 		\WP_CLI\Utils\format_items( 'table', $items, array( 'type', 'source', 'properties' ) );
 		self::print_findings( $page['findings'], 'table' );
 		\WP_CLI\Utils\format_items( 'table', array_map( static fn( $n ) => array( 'note' => (string) $n ), $page['notes'] ), array( 'note' ) );
+	}
+
+	/**
+	 * Print the plan: what each kind will do and what is left out.
+	 *
+	 * @param string[]             $args  Positional arguments (none).
+	 * @param array<string,string> $assoc Options (none).
+	 */
+	public static function command_plan( array $args, array $assoc ): void { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- WP-CLI's signature.
+		unset( $args, $assoc );
+		$plan = self::plan_rows();
+		if ( is_wp_error( $plan ) ) {
+			self::fail( $plan );
+		}
+		\WP_CLI::log( $plan['switched'] );
+		if ( array() !== $plan['rows'] ) {
+			\WP_CLI\Utils\format_items( 'table', $plan['rows'], array( 'kind', 'on', 'ready', 'plan', 'line' ) );
+		}
+		foreach ( $plan['lines'] as $line ) {
+			\WP_CLI::log( $line );
+		}
+	}
+
+	/**
+	 * Switch on, as the plan says.
+	 *
+	 * @param string[]             $args  Positional arguments (none).
+	 * @param array<string,string> $assoc Options (none).
+	 */
+	public static function command_enable( array $args, array $assoc ): void { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- WP-CLI's signature.
+		unset( $args, $assoc );
+		$result = self::enable_result();
+		if ( is_wp_error( $result ) ) {
+			self::fail( $result );
+		}
+		\WP_CLI::success( $result );
+	}
+
+	/**
+	 * Switch everything off.
+	 *
+	 * @param string[]             $args  Positional arguments (none).
+	 * @param array<string,string> $assoc Options (none).
+	 */
+	public static function command_disable( array $args, array $assoc ): void { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- WP-CLI's signature.
+		unset( $args, $assoc );
+		$result = self::disable_result();
+		if ( is_wp_error( $result ) ) {
+			self::fail( $result );
+		}
+		\WP_CLI::success( $result );
 	}
 
 	/**
@@ -238,6 +292,103 @@ final class Cli {
 			'findings' => (array) ( $detail['findings'] ?? array() ),
 			'notes'    => (array) ( $detail['notes'] ?? array() ),
 		);
+	}
+
+	/**
+	 * The plan: the Switched on line, a row per kind, then the left-out and pending lines.
+	 *
+	 * @return array{switched:string,rows:array<int,array<string,string>>,lines:string[]}|WP_Error
+	 */
+	public static function plan_rows() {
+		if ( ! Lifecycle::table_exists() ) {
+			return self::no_table();
+		}
+		$settings = Settings::get();
+		$switched = ! empty( $settings['enabled'] ) ? __( 'Switched on: yes', 'performant-schema-markup' ) : __( 'Switched on: no', 'performant-schema-markup' );
+		$stored   = Plan::stored();
+		if ( array() === $stored ) {
+			return array(
+				'switched' => $switched,
+				'rows'     => array(),
+				'lines'    => array( __( 'Check again to see the plan.', 'performant-schema-markup' ) ),
+			);
+		}
+		$yes_no = static fn( $flag ): string => empty( $flag ) ? 'no' : 'yes';
+		$rows   = array();
+		$lines  = array();
+		foreach ( array( 'organization', 'article', 'product' ) as $kind ) {
+			$rows[] = array(
+				'kind'  => $kind,
+				'on'    => $yes_no( $settings['kinds'][ $kind ] ?? 0 ),
+				'ready' => $yes_no( $settings['ready'][ $kind ] ?? 0 ),
+				'plan'  => (string) ( $stored[ $kind ]['plan'] ?? '' ),
+				'line'  => Plan::line( $kind ),
+			);
+		}
+		foreach ( array( 'organization', 'article', 'product' ) as $kind ) {
+			$parts = Plan::left_out_parts( $kind );
+			if ( array() !== $parts ) {
+				$lines[] = 'Left out (' . $kind . '):';
+				foreach ( $parts as $part ) {
+					$lines[] = '  ' . $part;
+				}
+			}
+		}
+		foreach ( array_keys( (array) $settings['article_types'] ) as $post_type ) {
+			if ( Settings::is_pending( (string) $post_type ) ) {
+				/* translators: 1: article type, 2: post type */
+				$lines[] = sprintf( __( 'Check again to add %1$s to %2$s.', 'performant-schema-markup' ), (string) Settings::article_type( (string) $post_type ), $post_type );
+			}
+		}
+		return array(
+			'switched' => $switched,
+			'rows'     => $rows,
+			'lines'    => $lines,
+		);
+	}
+
+	/**
+	 * Switch on; the success message, or the refusal with exit code 1.
+	 *
+	 * @return string|WP_Error
+	 */
+	public static function enable_result() {
+		if ( ! Lifecycle::table_exists() ) {
+			return self::no_table();
+		}
+		$done = Plan::switch_on();
+		if ( is_wp_error( $done ) ) {
+			return self::error( $done->get_error_code(), $done->get_error_message(), 1 );
+		}
+		$settings = Settings::get();
+		$added    = array();
+		foreach ( array( 'organization', 'article', 'product' ) as $kind ) {
+			if ( ! empty( $settings['kinds'][ $kind ] ) && ! empty( $settings['ready'][ $kind ] ) ) {
+				$added[] = $kind;
+			}
+		}
+		/* translators: %s: the kinds, comma-separated, or "nothing yet" */
+		return sprintf( __( 'Switched on. Adding: %s.', 'performant-schema-markup' ), array() === $added ? __( 'nothing yet', 'performant-schema-markup' ) : implode( ', ', $added ) );
+	}
+
+	/**
+	 * Switch everything off; the kind switches stay.
+	 *
+	 * @return string|WP_Error
+	 */
+	public static function disable_result() {
+		if ( ! Lifecycle::table_exists() ) {
+			return self::no_table();
+		}
+		Plan::switch_off();
+		return __( 'Switched everything off. Nothing is added to your pages.', 'performant-schema-markup' );
+	}
+
+	/**
+	 * The missing-table refusal, as `check` gives it.
+	 */
+	private static function no_table(): WP_Error {
+		return self::error( 'perfschema_no_table', __( 'The plugin’s table is missing. Deactivate and activate the plugin.', 'performant-schema-markup' ), 1 );
 	}
 
 	/**

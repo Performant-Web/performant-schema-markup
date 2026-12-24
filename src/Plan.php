@@ -217,9 +217,24 @@ final class Plan {
 	 * @param string $kind Kind slug.
 	 */
 	public static function left_out_line( string $kind ): ?string {
+		$parts = self::left_out_parts( $kind );
+		if ( array() === $parts ) {
+			return null;
+		}
+		/* translators: %s: properties, each with the reason it is left out */
+		return sprintf( __( 'Left out: %s.', 'performant-schema-markup' ), implode( '; ', $parts ) );
+	}
+
+	/**
+	 * A kind's left-out properties, each as "property (reason)".
+	 *
+	 * @param string $kind Kind slug.
+	 * @return string[]
+	 */
+	public static function left_out_parts( string $kind ): array {
 		$list = Settings::left_out( $kind );
 		if ( array() === $list ) {
-			return null;
+			return array();
 		}
 		$answers = self::answers( $kind, (array) ( self::state()['samples'][ $kind ] ?? array() ) );
 		$parts   = array();
@@ -228,8 +243,7 @@ final class Plan {
 				$parts[] = $property . ' (' . self::reason( $kind, $property, $list[ $property ], $answers ) . ')';
 			}
 		}
-		/* translators: %s: properties, each with the reason it is left out */
-		return sprintf( __( 'Left out: %s.', 'performant-schema-markup' ), implode( '; ', $parts ) );
+		return $parts;
 	}
 
 	/**

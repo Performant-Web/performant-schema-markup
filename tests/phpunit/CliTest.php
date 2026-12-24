@@ -12,6 +12,7 @@ use Performant\SchemaMarkup\Jobs;
 use Performant\SchemaMarkup\Jobs\CheckJob;
 use Performant\SchemaMarkup\Lifecycle;
 use Performant\SchemaMarkup\Pages;
+use Performant\SchemaMarkup\Settings;
 use WP_UnitTestCase;
 
 require_once dirname( __DIR__ ) . '/fixtures/schema/fixture.php';
@@ -192,5 +193,90 @@ class CliTest extends WP_UnitTestCase {
 		$result = Cli::check_rows( null );
 		$this->assertSame( array_sum( $result['counts'] ), $result['checked'] );
 		$this->assertGreaterThan( 0, $result['checked'] );
+	}
+
+	/**
+	 * Store a finished run's plan.
+	 *
+	 * @param array<string,string> $plans Kind => plan slug.
+	 */
+	private function store_plan( array $plans ): void {
+		$plan = array();
+		foreach ( $plans as $kind => $slug ) {
+			$plan[ $kind ] = array(
+				'plan'   => $slug,
+				'reason' => 'none',
+			);
+		}
+		update_option( 'perfschema_state', array( 'plan' => $plan ), false );
+		foreach ( $plans as $kind => $slug ) {
+			Settings::set_ready( $kind, 'leave' !== $slug );
+		}
+	}
+
+	public function test_enable_refused_without_a_check(): void {
+		$result = Cli::enable_result();
+		$this->assertWPError( $result );
+		$this->assertSame( 'perfschema_no_check', $result->get_error_code() );
+		$this->assertSame( 1, Cli::exit_code( $result ) );
+		$this->assertSame( 0, Settings::get()['enabled'] );
+	}
+
+	public function test_enable_then_disable(): void {
+		$this->store_plan(
+			array(
+				'organization' => 'print',
+				'article'      => 'leave',
+			)
+		);
+		$this->assertStringContainsString( 'Adding: organization', Cli::enable_result() );
+		$settings = Settings::get();
+		$this->assertSame( 1, $settings['enabled'] );
+		$this->assertSame( 1, $settings['kinds']['organization'] );
+		$this->assertSame( 0, $settings['kinds']['article'] );
+		Cli::disable_result();
+		$settings = Settings::get();
+		$this->assertSame( 0, $settings['enabled'] );
+		$this->assertSame( 1, $settings['kinds']['organization'] );
+		$this->assertSame( 0, $settings['kinds']['article'] );
+	}
+
+	public function test_enable_refused_when_stale(): void {
+		$this->store_plan( array( 'organization' => 'print' ) );
+		Pages::mark_site_stale( 'plugins' );
+		$result = Cli::enable_result();
+		$this->assertWPError( $result );
+		$this->assertSame( 'perfschema_stale', $result->get_error_code() );
+		$this->assertSame( 1, Cli::exit_code( $result ) );
+	}
+
+	public function test_plan_rows(): void {
+		$none = Cli::plan_rows();
+		$this->assertSame( array(), $none['rows'] );
+		$this->assertSame( array( 'Check again to see the plan.' ), $none['lines'] );
+
+		$this->store_plan(
+			array(
+				'organization' => 'print',
+				'article'      => 'leave',
+				'product'      => 'leave',
+			)
+		);
+		Settings::set_left_out( 'organization', 'email', 'hand' );
+		$plan = Cli::plan_rows();
+		$this->assertSame( array( 'organization', 'article', 'product' ), array_column( $plan['rows'], 'kind' ) );
+		$this->assertSame( array( 'print', 'leave', 'leave' ), array_column( $plan['rows'], 'plan' ) );
+		$this->assertSame( \Performant\SchemaMarkup\Plan::line( 'organization' ), $plan['rows'][0]['line'] );
+		$this->assertContains( 'Left out (organization):', $plan['lines'] );
+		$this->assertStringContainsString( 'email', implode( "\n", $plan['lines'] ) );
+	}
+
+	public function test_missing_table_refuses_all_three(): void {
+		global $wpdb;
+		$wpdb->query( 'DROP TABLE IF EXISTS `' . Lifecycle::table() . '`' ); // phpcs:ignore WordPress.DB
+		foreach ( array( Cli::plan_rows(), Cli::enable_result(), Cli::disable_result() ) as $result ) {
+			$this->assertWPError( $result );
+			$this->assertSame( 1, Cli::exit_code( $result ) );
+		}
 	}
 }
