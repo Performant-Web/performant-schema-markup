@@ -157,6 +157,8 @@ class PagesTest extends WP_UnitTestCase {
 		$this->assertSame( $front, $inv['pages'][0]['object_id'] );
 		$this->assertSame( 'home', $inv['pages'][0]['object_type'] );
 		$this->assertSame( 1, count( array_keys( $this->ids( $inv ), $front, true ) ) );
+		// The home row carries the front page's own modified date, not the newest post's.
+		$this->assertSame( get_post_field( 'post_modified_gmt', $front ), $inv['pages'][0]['modified'] );
 	}
 
 	public function test_resolve(): void {
@@ -171,7 +173,12 @@ class PagesTest extends WP_UnitTestCase {
 		$newest = (int) end( $this->seed['posts'] );
 		$link   = get_permalink( $newest );
 		$this->assertSame( $link, Pages::resolve( $link . '?utm=x#top' )['url'] );
-		$this->assertSame( $link, Pages::resolve( str_replace( 'http://', 'https://', $link ) )['url'] );
+		// Both schemes are built explicitly and must differ, or the check below proves nothing about the scheme.
+		$http  = set_url_scheme( $link, 'http' );
+		$https = set_url_scheme( $link, 'https' );
+		$this->assertNotSame( $http, $https );
+		$this->assertSame( $link, Pages::resolve( $http )['url'] );
+		$this->assertSame( $link, Pages::resolve( $https )['url'] );
 		$this->assertSame( 'home', Pages::resolve( home_url( '/' ) . '?a=b' )['object_type'] );
 		$this->assertNull( Pages::resolve( get_permalink( wc_get_page_id( 'cart' ) ) ) );
 		$draft = $this->post( 'draft' );
