@@ -15,10 +15,11 @@ use Performant\SchemaMarkup\Check\Validator;
  */
 final class Pages {
 
-	public const STATUSES     = array( 'failed', 'error', 'warning', 'unknown', 'none', 'ok' );
-	public const PER_PAGE     = 20;
-	private const DEFAULT_CAP = 500;
-	private const STATE       = 'perfschema_state';
+	public const STATUSES         = array( 'failed', 'error', 'warning', 'unknown', 'none', 'ok' );
+	public const PER_PAGE         = 20;
+	private const DEFAULT_CAP     = 500;
+	private const STATE           = 'perfschema_state';
+	private const NETWORK_CHANGED = 'perfschema_network_changed';
 
 	/**
 	 * The inventory: the home page, the sample pages, then the most recently modified eligible posts, up to the cap.
@@ -64,6 +65,13 @@ final class Pages {
 	 * @return array<string,mixed>|null
 	 */
 	public static function resolve( string $address ): ?array {
+		// Only this site's own addresses (scheme ignored): another site's page is never fetched by this site's check.
+		$no_scheme = static fn( string $u ): string => strtolower( (string) preg_replace( '#^https?://#i', '', trim( $u ) ) );
+		$home      = rtrim( $no_scheme( home_url( '/' ) ), '/' );
+		$given     = $no_scheme( $address );
+		if ( $given !== $home && 0 !== strpos( $given, $home . '/' ) && 0 !== strpos( $given, $home . '?' ) && 0 !== strpos( $given, $home . '#' ) ) {
+			return null;
+		}
 		// The post first: with plain permalinks a post's address is the home address plus `?p=`.
 		$id = (int) url_to_postid( trim( (string) preg_replace( '/#.*$/s', '', $address ) ) );
 		if ( $id <= 0 ) {
@@ -274,8 +282,8 @@ final class Pages {
 		add_action( 'save_post', array( self::class, 'on_save_post' ), 10, 2 );
 		add_action( 'transition_post_status', array( self::class, 'on_transition' ), 10, 3 );
 		add_action( 'deleted_post', array( self::class, 'delete_row' ) );
-		add_action( 'activated_plugin', array( self::class, 'on_plugin_change' ) );
-		add_action( 'deactivated_plugin', array( self::class, 'on_plugin_change' ) );
+		add_action( 'activated_plugin', array( self::class, 'on_plugin_change' ), 10, 2 );
+		add_action( 'deactivated_plugin', array( self::class, 'on_plugin_change' ), 10, 2 );
 		add_action( 'switch_theme', array( self::class, 'on_theme_switch' ) );
 	}
 
@@ -325,12 +333,18 @@ final class Pages {
 	/**
 	 * Another plugin was (de)activated. Our own is left to Lifecycle, which sets the reason 'activated'.
 	 *
-	 * @param string $plugin The plugin file.
+	 * @param string $plugin       The plugin file.
+	 * @param bool   $network_wide Whether it was for the whole network: WordPress fires the hook once, on one site, so the time goes in a network option and each site reads it in site_stale().
 	 */
-	public static function on_plugin_change( string $plugin ): void {
-		if ( plugin_basename( PERFSCHEMA_FILE ) !== $plugin ) {
-			self::mark_site_stale( 'plugins' );
+	public static function on_plugin_change( string $plugin, $network_wide = false ): void {
+		if ( plugin_basename( PERFSCHEMA_FILE ) === $plugin ) {
+			return;
 		}
+		if ( $network_wide && is_multisite() ) {
+			update_site_option( self::NETWORK_CHANGED, time() );
+			return;
+		}
+		self::mark_site_stale( 'plugins' );
 	}
 
 	/**
@@ -380,7 +394,18 @@ final class Pages {
 	 */
 	public static function site_stale(): ?array {
 		$state = get_option( self::STATE, array() );
-		if ( ! is_array( $state ) || empty( $state['stale_reason'] ) ) {
+		$state = is_array( $state ) ? $state : array();
+		if ( is_multisite() ) {
+			$network = (int) get_site_option( self::NETWORK_CHANGED, 0 );
+			$own     = max( (int) ( $state['stale_since'] ?? 0 ), (int) ( $state['last_run'] ?? 0 ) );
+			if ( $network > 0 && $network > $own ) {
+				return array(
+					'reason' => 'plugins',
+					'since'  => $network,
+				);
+			}
+		}
+		if ( empty( $state['stale_reason'] ) ) {
 			return null;
 		}
 		return array(

@@ -195,7 +195,7 @@ final class Cli {
 	 */
 	public static function check_rows( ?string $url ) {
 		if ( null === $url ) {
-			if ( ! Lifecycle::table_exists() ) {
+			if ( ! self::has_table() ) {
 				return self::error( 'perfschema_no_table', __( 'The plugin’s table is missing. Deactivate and activate the plugin.', 'performant-schema-markup' ), 1 );
 			}
 			$started = CheckJob::start();
@@ -208,7 +208,7 @@ final class Cli {
 				'checked' => array_sum( $counts ),
 			);
 		}
-		if ( ! Lifecycle::table_exists() ) {
+		if ( ! self::has_table() ) {
 			return self::error( 'perfschema_no_table', __( 'The plugin’s table is missing. Deactivate and activate the plugin.', 'performant-schema-markup' ), 1 );
 		}
 		$row = Runner::single( $url );
@@ -241,6 +241,7 @@ final class Cli {
 		if ( ! in_array( $format, array( 'table', 'json', 'csv' ), true ) ) {
 			return self::unknown( 'format', $format, array( 'table', 'json', 'csv' ) );
 		}
+		self::has_table();
 		$out   = array();
 		$page  = 1;
 		$count = 0;
@@ -275,6 +276,7 @@ final class Cli {
 	 * @return array<string,mixed>|WP_Error
 	 */
 	public static function show_rows( string $address ) {
+		self::has_table();
 		$entry = Pages::resolve( $address );
 		if ( null === $entry ) {
 			return self::error( 'perfschema_not_a_page', __( "That address isn't a published page of this site.", 'performant-schema-markup' ), 2 );
@@ -300,7 +302,7 @@ final class Cli {
 	 * @return array{switched:string,rows:array<int,array<string,string>>,lines:string[]}|WP_Error
 	 */
 	public static function plan_rows() {
-		if ( ! Lifecycle::table_exists() ) {
+		if ( ! self::has_table() ) {
 			return self::no_table();
 		}
 		$settings = Settings::get();
@@ -353,7 +355,7 @@ final class Cli {
 	 * @return string|WP_Error
 	 */
 	public static function enable_result() {
-		if ( ! Lifecycle::table_exists() ) {
+		if ( ! self::has_table() ) {
 			return self::no_table();
 		}
 		$done = Plan::switch_on();
@@ -377,11 +379,21 @@ final class Cli {
 	 * @return string|WP_Error
 	 */
 	public static function disable_result() {
-		if ( ! Lifecycle::table_exists() ) {
+		if ( ! self::has_table() ) {
 			return self::no_table();
 		}
 		Plan::switch_off();
 		return __( 'Switched everything off. Nothing is added to your pages.', 'performant-schema-markup' );
+	}
+
+	/**
+	 * Whether the table exists, creating it first when this site has never had it (a site that existed before network activation, SPEC §11).
+	 */
+	private static function has_table(): bool {
+		if ( false === get_option( 'perfschema_db_version' ) ) {
+			Lifecycle::ensure();
+		}
+		return Lifecycle::table_exists();
 	}
 
 	/**
