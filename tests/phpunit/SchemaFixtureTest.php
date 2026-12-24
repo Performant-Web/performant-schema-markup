@@ -65,9 +65,9 @@ class SchemaFixtureTest extends WP_UnitTestCase {
 		$this->assertCount( 3, $products );
 		$this->assertSame( '24.00', get_post_meta( $products[0]->ID, '_regular_price', true ) );
 		$this->assertTrue( has_post_thumbnail( $products[0] ) );
-		if ( taxonomy_exists( 'product_brand' ) ) {
-			$this->assertSame( array( 'Northwind' ), wp_get_object_terms( $products[0]->ID, 'product_brand', array( 'fields' => 'names' ) ) );
-		}
+		// A missing taxonomy must fail here, not pass quietly (issue #23).
+		$this->assertTrue( taxonomy_exists( 'product_brand' ), 'product_brand must exist with WooCommerce on.' );
+		$this->assertSame( array( 'Northwind' ), wp_get_object_terms( $products[0]->ID, 'product_brand', array( 'fields' => 'names' ) ) );
 		$this->assertSame( '19.00', get_post_meta( $products[1]->ID, '_regular_price', true ) );
 		$this->assertFalse( has_post_thumbnail( $products[1] ) );
 		$this->assertSame( '', get_post_meta( $products[2]->ID, '_regular_price', true ) );
@@ -78,8 +78,28 @@ class SchemaFixtureTest extends WP_UnitTestCase {
 		schemalab_seed();
 		$this->assertCount( 6, $this->published( 'post' ) );
 		$this->assertCount( 2, $this->published( 'page' ) );
-		if ( class_exists( 'WooCommerce' ) ) {
-			$this->assertCount( 3, $this->published( 'product' ) );
+		$this->assertTrue( class_exists( 'WooCommerce' ), 'WooCommerce must be active (SPEC §12; .dev.env WOOCOMMERCE=on).' );
+		$this->assertCount( 3, $this->published( 'product' ) );
+	}
+
+	public function test_seed_twice_keeps_woocommerce_pages(): void {
+		// The test database has no WooCommerce pages until we make them, as a real install would.
+		$kept = array();
+		foreach ( array( 'shop', 'cart', 'checkout', 'myaccount' ) as $page ) {
+			$kept[ $page ] = wp_insert_post(
+				array(
+					'post_type'   => 'page',
+					'post_status' => 'publish',
+					'post_title'  => "WooCommerce {$page}",
+				)
+			);
+			update_option( "woocommerce_{$page}_page_id", $kept[ $page ] );
+		}
+		schemalab_seed();
+		schemalab_seed();
+		foreach ( $kept as $page => $id ) {
+			$this->assertSame( $id, (int) wc_get_page_id( $page ), "WooCommerce {$page} page id must not change." );
+			$this->assertSame( 'publish', get_post_status( $id ), "WooCommerce {$page} page must survive the seed." );
 		}
 	}
 }
