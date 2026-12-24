@@ -9,7 +9,9 @@ export function testsCli( script: string ): string {
 	const options = { encoding: 'utf8', stdio: [ 'ignore', 'pipe', 'ignore' ] } as const;
 	const root = process.env.PERFSCHEMA_WP_ROOT;
 	if ( root ) {
-		return execFileSync( 'sh', [ '-c', script ], { ...options, cwd: root } );
+		// With WooCommerce on, a plain `wp` runs out of the CLI's 128 MB default (the same fix as bin/check's WP_WWW).
+		const withMemory = `WPBIN=$(command -v wp); wp() { php -d memory_limit=512M "$WPBIN" "$@"; }; ${ script }`;
+		return execFileSync( 'sh', [ '-c', withMemory ], { ...options, cwd: root } );
 	}
 	return execFileSync( 'npx', [ 'wp-env', 'run', 'tests-cli', 'sh', '-c', script ], options );
 }
