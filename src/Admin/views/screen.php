@@ -93,4 +93,14 @@ $perfschema_labels = array(
 			<?php esc_html_e( 'Keep data when the plugin is deleted', 'performant-schema-markup' ); ?>
 		</label>
 	</p>
+
+	<h2><?php esc_html_e( 'Diagnostics', 'performant-schema-markup' ); ?></h2>
+	<p><?php esc_html_e( 'Paste this when you ask for help. It holds no addresses of your pages and none of your organisation details.', 'performant-schema-markup' ); ?></p>
+	<p>
+		<textarea readonly rows="12" class="large-text code" aria-label="<?php esc_attr_e( 'Diagnostics', 'performant-schema-markup' ); ?>" data-perfschema-diagnostics><?php echo esc_textarea( (string) ( $perfschema_view['diagnostics'] ?? '' ) ); ?></textarea>
+	</p>
+	<p>
+		<button type="button" class="button" data-perfschema-copy-diagnostics hidden><?php esc_html_e( 'Copy', 'performant-schema-markup' ); ?></button>
+		<span data-perfschema-copy-note role="status"></span>
+	</p>
 </div>

@@ -26,7 +26,7 @@ test.describe( 'Check run', () => {
 	test( 'Check now runs to the end and the list shows each page', async ( { page } ) => {
 		await page.goto( SCREEN );
 		await expect( page.locator( '[data-perfschema-header]' ) ).toHaveAttribute( 'data-colour', 'grey' );
-		await expect( page.getByText( 'See what structured data your site already has.' ) ).toBeVisible();
+		await expect( page.locator( '[data-perfschema-header-text]' ).filter( { hasText: 'See what structured data your site already has.' } ) ).toBeVisible();
 		await expect( page.locator( '[data-perfschema-pages]' ) ).toHaveCount( 0 );
 
 		outboundLogger( 'on' );

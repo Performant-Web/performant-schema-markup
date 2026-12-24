@@ -228,4 +228,18 @@ class CheckJobTest extends WP_UnitTestCase {
 		$this->assertSame( 20, $result['state']['next'] );
 		$this->assertCount( 20, $this->requests );
 	}
+
+	public function test_a_finished_run_stores_finding_codes_matching_the_rows(): void {
+		$this->seed();
+		CheckJob::run_to_end();
+		global $wpdb;
+		$expected = array();
+		foreach ( (array) $wpdb->get_col( 'SELECT detail FROM ' . Lifecycle::table() ) as $detail ) { // phpcs:ignore WordPress.DB
+			foreach ( (array) ( json_decode( (string) $detail, true )['findings'] ?? array() ) as $finding ) {
+				$expected[ $finding['code'] ] = ( $expected[ $finding['code'] ] ?? 0 ) + 1;
+			}
+		}
+		ksort( $expected );
+		$this->assertSame( $expected, get_option( 'perfschema_state' )['codes'] );
+	}
 }

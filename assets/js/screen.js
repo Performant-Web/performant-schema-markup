@@ -312,6 +312,33 @@
 			.finally( () => ( button.disabled = false ) );
 	}
 
+	const copyDiagnostics = $( '[data-perfschema-copy-diagnostics]' );
+	if ( copyDiagnostics ) {
+		copyDiagnostics.hidden = false;
+		copyDiagnostics.addEventListener( 'click', () => {
+			const box = $( '[data-perfschema-diagnostics]' );
+			const note = $( '[data-perfschema-copy-note]' );
+			const fallback = () => {
+				box.focus();
+				box.select();
+				note.textContent = __(
+					'Selected. Press Ctrl+C (⌘C on a Mac) to copy.',
+					'performant-schema-markup'
+				);
+			};
+			if ( navigator.clipboard && window.isSecureContext ) {
+				navigator.clipboard.writeText( box.value ).then( () => {
+					note.textContent = __(
+						'Copied.',
+						'performant-schema-markup'
+					);
+				}, fallback );
+			} else {
+				fallback();
+			}
+		} );
+	}
+
 	if ( ! progress.hidden ) {
 		timer = window.setTimeout( poll, 5000 );
 	}
