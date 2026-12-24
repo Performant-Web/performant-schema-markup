@@ -39,7 +39,7 @@ Only what the page shows is marked up: a name, author, image, phone number, emai
 
 **Also**
 
-* WP-CLI: `wp performant-schema check`, `list`, `show` and `enable`.
+* WP-CLI: `wp performant-schema check`, `list`, `show`, `plan`, `enable` and `disable`.
 * Copy diagnostics, and a Site Health info section, for support requests.
 * Everything is free. There is no account, no card, and nothing is sent to us or to anyone else.
 
@@ -64,7 +64,7 @@ None. The check requests only your own site's pages. The link to Google's Rich R
 
 = Can I run it from WP-CLI? =
 
-Yes. `wp performant-schema check` checks every page and prints the count per status; `wp performant-schema check --url=<page address>` checks one page and prints its findings. `wp performant-schema list [--status=<slug>] [--post_type=<type>] [--format=table|json|csv]` lists the checked pages, and `wp performant-schema show <address>` shows one page's items, findings and notes. Exit codes: 0 done, 1 refused (a check is already running, or the table is missing), 2 a wrong option or an address that is not a page of this site.
+Yes. `wp performant-schema check` checks every page and prints the count per status; `wp performant-schema check --url=<page address>` checks one page and prints its findings. `wp performant-schema list [--status=<slug>] [--post_type=<type>] [--format=table|json|csv]` lists the checked pages, and `wp performant-schema show <address>` shows one page's items, findings and notes. `wp performant-schema plan` prints the plan and what is left out, `wp performant-schema enable` switches on as the plan says, and `wp performant-schema disable` switches everything off. Exit codes: 0 done, 1 refused (a check is already running, no check has finished or your plugins or theme changed since the last one so `enable` waits, or the table is missing), 2 a wrong option or an address that is not a page of this site.
 
 = Does it work with Yoast SEO, Rank Math and WooCommerce? =
 
@@ -121,7 +121,7 @@ Its options, table, event log and scheduled jobs are deleted. If you ticked "Kee
 = 0.1.0 =
 * In development.
 * Tools → Schema Markup: the status header, Check now with progress and Cancel, and the Pages tab with each page's findings.
-* WP-CLI: `wp performant-schema check`, `list` and `show`.
+* WP-CLI: `wp performant-schema check`, `list`, `show`, `plan`, `enable` and `disable`.
 * Yoast SEO and Rank Math: when either is active, our Organization (home page) and Article (single posts) go into their graph instead of a block of our own. Their item of that kind gets only the properties it lacks (a LocalBusiness counts as the organisation); when they have none, ours is added to their graph. Rank Math's Product gets the brand it lacks; a Product is never added.
 * WooCommerce: on a single product, WooCommerce's own Product gets the product's brand (`brand.name`, the first brand by name) when it has none. Developers can change the name with the `perfschema_product_brand` filter.
 * The plan and Switch on: nothing is printed until you switch on, and the plan shows what will be added.
