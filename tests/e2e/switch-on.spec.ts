@@ -7,6 +7,11 @@ import { installLab, removeLab, setLab } from './utils/lab';
 const SCREEN = '/wp-admin/tools.php?page=performant-schema-markup';
 const PHONE = '+1 555 0100';
 
+// The settings route as both permalink forms show it: /wp-json/performant-schema/v1/settings and
+// /?rest_route=/performant-schema/v1/settings. Matching the decoded path covers both.
+const SETTINGS_ROUTE = 'performant-schema/v1/settings';
+const isSettingsRoute = ( url: URL ): boolean => decodeURIComponent( url.href ).includes( SETTINGS_ROUTE );
+
 // The name is the site title, which the lab theme shows on the home page; the phone is in its footer.
 function forgetRun(): void {
 	testsCli(
@@ -66,14 +71,14 @@ test.describe( 'Switch on', () => {
 		const keep = page.locator( '[data-perfschema-keep-data]' );
 		const saved = await keep.isChecked();
 		await page.route(
-			( url ) => decodeURIComponent( url.href ).includes( 'performant-schema' ) && url.href.includes( 'settings' ),
+			isSettingsRoute,
 			( route ) => route.fulfill( { status: 500, contentType: 'application/json', body: JSON.stringify( { code: 'failed', message: 'Could not save.' } ) } )
 		);
 		await keep.click();
 		await expect( page.locator( '#perfschema-screen [data-perfschema-notice]' ) ).toBeVisible();
 		await expect( keep ).toBeEnabled();
 		await expect( keep ).toBeChecked( { checked: saved } );
-		await page.unroute( ( url ) => decodeURIComponent( url.href ).includes( 'performant-schema' ) && url.href.includes( 'settings' ) );
+		await page.unroute( isSettingsRoute );
 
 		const html = await ( await request.get( '/' ) ).text();
 		const blocks = [ ...html.matchAll( /<script type="application\/ld\+json" data-perfschema>([\s\S]*?)<\/script>/g ) ];
