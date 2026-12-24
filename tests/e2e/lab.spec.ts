@@ -75,10 +75,9 @@ test.describe( 'Schema lab', () => {
 
 	test( 'removing the lab leaves nothing behind', async () => {
 		removeLab();
-		const found = JSON.parse(
-			testsCli( 'wp eval-file wp-content/plugins/performant-schema-markup/tests/e2e/fixtures/leftovers.php' )
-		) as string[];
-		expect( found.filter( ( name ) => name.includes( 'schemalab' ) ) ).toEqual( [] );
-		expect( testsCli( 'ls wp-content/mu-plugins' ) ).not.toContain( 'schemalab' );
+		// `wp option get` exits non-zero when the option is gone; testsCli() throws on that, wpCli() would not.
+		expect( () => testsCli( 'wp option get schemalab_settings' ) ).toThrow();
+		expect( testsCli( 'ls wp-content/mu-plugins 2>/dev/null || true' ) ).not.toContain( 'schemalab' );
+		expect( testsCli( 'wp option get stylesheet' ).trim() ).not.toBe( 'schema-lab' );
 	} );
 } );

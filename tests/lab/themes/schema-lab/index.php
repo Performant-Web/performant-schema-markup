@@ -5,6 +5,11 @@
  * @package Performant\SchemaMarkup
  */
 
+// Without the loader the setting function is gone; the theme must still render, not fatal.
+$schemalab_setting = static function ( string $key, $fallback = null ) {
+	return function_exists( 'schemalab_setting' ) ? schemalab_setting( $key, $fallback ) : $fallback;
+};
+
 ?><!DOCTYPE html>
 <html <?php language_attributes(); ?>>
 <head>
@@ -24,10 +29,10 @@
 		?>
 		<article>
 			<h1><?php the_title(); ?></h1>
-			<?php if ( ! schemalab_setting( 'hide_author', false ) ) : ?>
+			<?php if ( ! $schemalab_setting( 'hide_author', false ) ) : ?>
 				<p class="byline"><?php the_author(); ?></p>
 			<?php endif; ?>
-			<?php if ( ! schemalab_setting( 'hide_image', false ) && has_post_thumbnail() ) : ?>
+			<?php if ( ! $schemalab_setting( 'hide_image', false ) && has_post_thumbnail() ) : ?>
 				<?php the_post_thumbnail( 'large' ); ?>
 			<?php endif; ?>
 			<div class="entry"><?php the_content(); ?></div>
@@ -45,8 +50,8 @@
 <?php endif; ?>
 </main>
 <footer>
-<?php if ( '' !== (string) schemalab_setting( 'footer_phone', '' ) ) : ?>
-	<p class="phone"><?php echo esc_html( (string) schemalab_setting( 'footer_phone', '' ) ); ?></p>
+<?php if ( '' !== (string) $schemalab_setting( 'footer_phone', '' ) ) : ?>
+	<p class="phone"><?php echo esc_html( (string) $schemalab_setting( 'footer_phone', '' ) ); ?></p>
 <?php endif; ?>
 </footer>
 <?php wp_footer(); ?>
