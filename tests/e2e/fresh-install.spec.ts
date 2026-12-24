@@ -10,6 +10,7 @@ import { setPluginStatus } from './utils/main-flow';
 // that asks only the site's own host, and no link to another host that carries a page address.
 const SCREEN = '/wp-admin/tools.php?page=performant-schema-markup';
 const TABS = [ SCREEN, `${ SCREEN }&tab=settings` ];
+const OURS = 'plugins/performant-schema-markup/';
 const ASKING = /\baccount\b|\blicen[cs]e\b|\bcard\b|\bupgrade\b/i;
 
 /** Every .php file under a folder. */
@@ -63,9 +64,10 @@ test.describe( 'Fresh install', () => {
 			.poll( async () => { runDueCron(); return list.count(); }, { timeout: 240_000, intervals: [ 2_000 ] } )
 			.toBeGreaterThan( 0 );
 
-		const requests = outboundRequests();
-		expect( requests.length, 'the check made its requests' ).toBeGreaterThan( 0 );
-		expect( requests.filter( ( request ) => new URL( request.url ).host !== site ), 'requests to another host' ).toEqual( [] );
+		// Other plugins' own requests (WooCommerce's promotions, say) are theirs; only ours count. The list
+		// above showing rows is the proof the check ran.
+		const ours = outboundRequests().filter( ( request ) => request.callers.some( ( file ) => file.startsWith( OURS ) ) );
+		expect( ours.filter( ( request ) => ! request.loopback && new URL( request.url ).host !== site ), 'requests from our files to another host' ).toEqual( [] );
 
 		for ( const tab of TABS ) {
 			await page.goto( tab );
