@@ -38,7 +38,6 @@ final class PlanRows {
 		return $out;
 	}
 
-
 	/**
 	 * The plan for one kind (SPEC F4 table: first matching row).
 	 *
@@ -180,10 +179,18 @@ final class PlanRows {
 	}
 
 	/**
+	 * Whether WooCommerce is active. Null means ask WordPress.
+	 *
+	 * @internal For tests. Not a hook: SPEC §9's hook list is the whole public API.
+	 * @var bool|null
+	 */
+	public static ?bool $woocommerce_active = null;
+
+	/**
 	 * Whether WooCommerce is active. One place, so tests can drive both answers.
 	 */
 	private static function woocommerce_active(): bool {
-		return (bool) apply_filters( 'perfschema_woocommerce_active', class_exists( 'WooCommerce' ) );
+		return self::$woocommerce_active ?? class_exists( 'WooCommerce' );
 	}
 
 	/**
