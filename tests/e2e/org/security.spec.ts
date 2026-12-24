@@ -7,7 +7,7 @@ import { submitLoginForm } from '../utils/login';
 
 // Org pain suite, security (QUALITY §3, SPEC §13): every entry point of ours refuses anonymous users,
 // subscribers and requests without a valid nonce, and nothing changes. The entry points are the five
-// REST routes of Rest.php (#51, #60); an admin-ajax or admin-post action added later is listed here
+// REST routes of Rest.php (#51, #60, and #89's four: enable, disable, settings, organization); an admin-ajax or admin-post action added later is listed here
 // with its own refusals. tests/e2e/fixtures/security-probe.php lists our hooks and routes, and gives a
 // user's own nonce for an action (`nonce_for`).
 const NAMESPACE = '/performant-schema/v1';
@@ -15,6 +15,10 @@ const ROUTES: { method: 'GET' | 'POST'; path: string; params?: Record< string, s
 	{ method: 'POST', path: '/check' },
 	{ method: 'POST', path: '/check/page', params: { url: 'http://localhost:8888/' } },
 	{ method: 'POST', path: '/check/cancel' },
+	{ method: 'POST', path: '/enable' },
+	{ method: 'POST', path: '/disable' },
+	{ method: 'POST', path: '/settings' },
+	{ method: 'POST', path: '/organization' },
 	{ method: 'GET', path: '/status' },
 	{ method: 'GET', path: '/pages' },
 ];
@@ -38,9 +42,14 @@ function call( request: APIRequestContext, route: ( typeof ROUTES )[ number ], n
 	return 'GET' === route.method ? request.get( url, options ) : request.post( url, options );
 }
 
-/** The check job's stored record: empty when no check was ever started. */
+/**
+ * What a refused call must not touch: the check job's record (empty when no check was ever started),
+ * the settings, the organisation values and the plan's state.
+ */
 function jobRecord(): string {
-	return wpCli( 'option get perfschema_job_check --format=json' ).trim();
+	return [ 'job_check', 'settings', 'organization', 'state' ]
+		.map( ( name ) => wpCli( `option get perfschema_${ name } --format=json` ).trim() )
+		.join( '\n' );
 }
 
 async function expectRefused( request: APIRequestContext, nonce: string | null, statuses: number[] ): Promise< void > {
@@ -50,7 +59,7 @@ async function expectRefused( request: APIRequestContext, nonce: string | null, 
 		expect( statuses, `${ route.method } ${ route.path } answered ${ response.status() }` ).toContain( response.status() );
 		expect( await response.text(), 'no data in a refused answer' ).not.toContain( '"running"' );
 	}
-	expect( jobRecord(), 'nothing started or cancelled' ).toBe( before );
+	expect( jobRecord(), 'nothing started, cancelled, switched or saved' ).toBe( before );
 }
 
 test.describe( 'Org pain suite: our entry points refuse callers without the right', () => {
@@ -76,7 +85,7 @@ test.describe( 'Org pain suite: our entry points refuse callers without the righ
 
 		test( 'with the nonce the same routes answer: the refusals above are the nonce\'s', async ( { page } ) => {
 			const { nonce } = await probe( page.request, 'wp_rest' );
-			const response = await call( page.request, ROUTES[ 3 ], nonce );
+			const response = await call( page.request, ROUTES.find( ( route ) => '/status' === route.path )!, nonce );
 			expect( response.status() ).toBe( 200 );
 		} );
 	} );
