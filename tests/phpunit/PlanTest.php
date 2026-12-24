@@ -10,6 +10,7 @@ namespace Performant\SchemaMarkup\Tests;
 use Performant\SchemaMarkup\Lifecycle;
 use Performant\SchemaMarkup\Pages;
 use Performant\SchemaMarkup\Plan;
+use Performant\SchemaMarkup\PlanRows;
 use Performant\SchemaMarkup\Settings;
 use WP_UnitTestCase;
 
@@ -97,13 +98,18 @@ class PlanTest extends WP_UnitTestCase {
 		return get_option( 'perfschema_state' );
 	}
 
+	public function tear_down(): void {
+		PlanRows::$woocommerce_active = null;
+		parent::tear_down();
+	}
+
 	/**
 	 * Drive Plan's WooCommerce check without installing or removing it.
 	 *
 	 * @param bool $active Whether WooCommerce counts as active.
 	 */
 	private function woocommerce( bool $active ): void {
-		add_filter( 'perfschema_woocommerce_active', $active ? '__return_true' : '__return_false' );
+		PlanRows::$woocommerce_active = $active;
 	}
 
 	/**
