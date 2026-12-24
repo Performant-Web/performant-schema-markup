@@ -174,8 +174,9 @@ class PrinterTest extends WP_UnitTestCase {
 		do_action( 'wp_head' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core hook.
 		$out = (string) ob_get_clean();
 		$this->assertSame( 1, substr_count( $out, 'data-perfschema>' ) );
-		$this->assertSame( 1, substr_count( $out, '</script>' ) );
-		preg_match( '/data-perfschema>(.*)<\/script>/s', $out, $m );
+		// Other plugins (WooCommerce) print their own scripts in wp_head: look at ours only.
+		preg_match( '/<script[^>]*data-perfschema>(.*?)<\/script>/s', $out, $m );
+		$this->assertStringNotContainsString( '</script', $m[1], 'Nothing in the data closes our script early.' );
 		$data = json_decode( $m[1], true );
 		$this->assertStringNotContainsString( '<', $data['@graph'][0]['headline'] );
 		$this->assertSame( array( 'article' ), json_decode( substr( Printer::marker(), 21, -4 ), true )['printed'] );
