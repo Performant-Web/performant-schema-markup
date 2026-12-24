@@ -91,6 +91,34 @@ final class Plan {
 	}
 
 	/**
+	 * Put a page a single check just read into a kind's stored samples (SPEC F4): it replaces the
+	 * sample of its post type, or is added when that post type has none. The home page replaces the
+	 * organisation sample. No request.
+	 *
+	 * @param string $kind      Kind slug.
+	 * @param string $url       The checked page's address.
+	 * @param string $post_type Its post type ('' for the home page).
+	 */
+	public static function add_sample( string $kind, string $url, string $post_type ): void {
+		$state = self::state();
+		$urls  = 'organization' === $kind ? array() : (array) ( $state['samples'][ $kind ] ?? array() );
+		$found = false;
+		foreach ( $urls as $index => $old ) {
+			$row = Pages::get( (string) $old );
+			if ( null !== $row && $row['post_type'] === $post_type ) {
+				$urls[ $index ] = $url;
+				$found          = true;
+				break;
+			}
+		}
+		if ( ! $found ) {
+			$urls[] = $url;
+		}
+		$state['samples'][ $kind ] = array_values( $urls );
+		update_option( self::STATE, $state, false );
+	}
+
+	/**
 	 * Leave a property out by hand.
 	 *
 	 * @param string $kind     Kind slug.

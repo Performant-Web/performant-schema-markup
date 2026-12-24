@@ -13,6 +13,8 @@ use Performant\SchemaMarkup\EventLog;
 use Performant\SchemaMarkup\Jobs;
 use Performant\SchemaMarkup\Lifecycle;
 use Performant\SchemaMarkup\Pages;
+use Performant\SchemaMarkup\Plan;
+use Performant\SchemaMarkup\Settings;
 use WP_Error;
 use WP_UnitTestCase;
 
@@ -309,5 +311,59 @@ class RunnerTest extends WP_UnitTestCase {
 		Runner::single( $entry['url'] );
 
 		$this->assertSame( 'shown', Pages::get( $entry['url'] )['detail']['shown']['article']['headline'] );
+	}
+
+	/**
+	 * A finished run whose article sample is an older post that shows its author, so the list is empty.
+	 *
+	 * @return string The old sample's URL.
+	 */
+	private function finished_run_with_an_older_sample(): string {
+		$old = $this->entry();
+		Pages::save(
+			array(
+				'url'         => $old['url'],
+				'object_type' => 'post',
+				'object_id'   => $old['object_id'],
+				'post_type'   => 'post',
+				'status'      => 'ok',
+				'errors'      => 0,
+				'kinds'       => 'article',
+				'checked'     => gmdate( 'Y-m-d H:i:s', time() - 3600 ),
+				'detail'      => array(
+					'items'    => array(),
+					'findings' => array(),
+					'shown'    => array(
+						'article' => array(
+							'headline' => 'shown',
+							'author'   => 'shown',
+							'image'    => 'shown',
+						),
+					),
+				),
+			)
+		);
+		update_option(
+			'perfschema_state',
+			array(
+				'plan'    => array( 'article' => array( 'plan' => 'print' ) ),
+				'samples' => array( 'article' => array( $old['url'] ) ),
+			)
+		);
+		return $old['url'];
+	}
+
+	public function test_a_single_check_of_a_new_sample_page_changes_the_left_out_list(): void {
+		$old = $this->finished_run_with_an_older_sample();
+		$new = $this->sample_entry( false );
+		Plan::recompute_left_out( 'article' );
+		$this->assertSame( array(), Settings::left_out( 'article' ) );
+
+		Runner::single( $new['url'] );
+
+		// The new post has no featured image either, so `image` is left out as well (no_value counts).
+		$this->assertSame( 'found', Settings::left_out( 'article' )['author'] ?? null );
+		$this->assertSame( array( $new['url'] ), get_option( 'perfschema_state' )['samples']['article'] );
+		$this->assertNotSame( $old, $new['url'] );
 	}
 }
