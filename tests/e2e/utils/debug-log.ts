@@ -9,7 +9,11 @@ export function testsCli( script: string ): string {
 	const options = { encoding: 'utf8', stdio: [ 'ignore', 'pipe', 'ignore' ] } as const;
 	const root = process.env.PERFSCHEMA_WP_ROOT;
 	if ( root ) {
-		return execFileSync( 'sh', [ '-c', script ], { ...options, cwd: root } );
+		// WP-CLI's own 128M is too little for a cron run with WooCommerce on (the dev stack), and the
+		// fatal lands in debug.log. The image's WP-CLI is a phar that ignores WP_CLI_PHP_ARGS, so the
+		// limit goes to php -d, as bin/check does for its own calls (the same 512M wp-env's tests-cli has).
+		const raised = 'WP_PHAR="$(command -v wp)"; wp() { php -d memory_limit=512M "$WP_PHAR" "$@"; }; ';
+		return execFileSync( 'sh', [ '-c', raised + script ], { ...options, cwd: root } );
 	}
 	return execFileSync( 'npx', [ 'wp-env', 'run', 'tests-cli', 'sh', '-c', script ], options );
 }
@@ -93,7 +97,7 @@ export function autoloadedOptions(): Record< string, number > {
 
 /** Delete our options (perfschema_*), so the next activation starts as a first one. */
 export function forgetOurOptions(): void {
-	testsCli( `wp option list --search='perfschema_*' --field=option_name | xargs -r -n1 wp option delete` );
+	testsCli( `wp option list --search='perfschema_*' --field=option_name | while read -r name; do wp option delete "$name"; done` );
 }
 
 /**
