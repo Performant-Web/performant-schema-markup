@@ -182,15 +182,39 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->assertTrue( wp_script_is( 'perfschema-organization', 'enqueued' ) );
 	}
 
-	public function test_the_foot_box_holds_the_diagnostics_within_10_queries(): void {
+	/**
+	 * The foot box is outside the tab switch, so both tabs must hold the diagnostics within the budget (F7).
+	 *
+	 * @return array<string, array{string}>
+	 */
+	public static function tabs(): array {
+		return array(
+			'Pages tab'    => array( 'pages' ),
+			'Settings tab' => array( 'settings' ),
+		);
+	}
+
+	/**
+	 * The foot box holds the diagnostics within 10 queries on each tab.
+	 *
+	 * @dataProvider tabs
+	 * @param string $tab The tab slug from the address.
+	 */
+	public function test_the_foot_box_holds_the_diagnostics_within_10_queries( string $tab ): void {
 		global $wpdb;
 		for ( $i = 1; $i <= 500; $i++ ) {
 			$this->row( 'ok', $i );
 		}
-		$this->render();
-		$before = $wpdb->num_queries;
-		$html   = $this->render();
-		$this->assertLessThanOrEqual( 10, $wpdb->num_queries - $before );
+		$_GET['tab'] = $tab;
+		try {
+			$this->assertSame( $tab, Screen::tab() );
+			$this->render();
+			$before = $wpdb->num_queries;
+			$html   = $this->render();
+			$this->assertLessThanOrEqual( 10, $wpdb->num_queries - $before );
+		} finally {
+			unset( $_GET['tab'] );
+		}
 		$this->assertStringContainsString( '<textarea readonly rows="12"', $html );
 		$this->assertStringContainsString( 'aria-label="Diagnostics"', $html );
 		$this->assertStringContainsString( esc_textarea( Status::diagnostics() ), $html );
