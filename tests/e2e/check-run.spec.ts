@@ -36,13 +36,18 @@ test.describe( 'Check run', () => {
 
 		const seen = new Set< string >();
 		const list = page.locator( '[data-perfschema-pages]' );
-		for ( let i = 0; i < 120 && ( await list.count() ) === 0; i++ ) {
-			if ( await progress.isVisible() ) {
-				seen.add( ( await progress.innerText() ).trim() );
-			}
-			runDueCron();
-			await page.waitForTimeout( 2_000 );
-		}
+		await expect
+			.poll(
+				async () => {
+					if ( await progress.isVisible() ) {
+						seen.add( ( await progress.innerText() ).trim() );
+					}
+					runDueCron();
+					return list.count();
+				},
+				{ timeout: 240_000, intervals: [ 2_000 ] }
+			)
+			.toBeGreaterThan( 0 );
 		await expect( list ).toBeVisible();
 		expect( seen.size, 'the progress line moved' ).toBeGreaterThan( 1 );
 

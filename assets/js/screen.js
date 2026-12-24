@@ -185,131 +185,24 @@
 				target
 			);
 		} else if ( target.matches( '[data-perfschema-keep-data]' ) ) {
-			apiFetch( {
-				path: ns + '/settings',
-				method: 'POST',
-				data: { keep_data: target.checked },
-			} ).catch( showError );
+			keepData( target );
 		}
 	} );
 
-	const form = $( '[data-perfschema-organization]' );
-	if ( form ) {
-		organizationForm( form );
-	}
-
-	function fieldNote( name, text ) {
-		const row = form.querySelector(
-			'[data-perfschema-field="' + name + '"]'
-		);
-		const note = row && row.querySelector( '[data-perfschema-field-note]' );
-		if ( note ) {
-			note.textContent = text;
-			note.hidden = false;
-		}
-	}
-
-	function organizationForm( element ) {
-		const logo = element.querySelector( 'input[name="logo"]' );
-		const preview = element.querySelector(
-			'[data-perfschema-logo-preview]'
-		);
-		let frame = null;
-		element
-			.querySelector( '[data-perfschema-logo]' )
-			.addEventListener( 'click', () => {
-				if ( ! window.wp.media ) {
-					return;
-				}
-				frame =
-					frame ||
-					window.wp.media( {
-						library: { type: 'image' },
-						multiple: false,
-					} );
-				frame.off( 'select' ).on( 'select', () => {
-					const chosen = frame
-						.state()
-						.get( 'selection' )
-						.first()
-						.toJSON();
-					logo.value = chosen.id;
-					preview.src = chosen.url;
-					preview.hidden = false;
-				} );
-				frame.open();
-			} );
-		element
-			.querySelector( '[data-perfschema-logo-remove]' )
-			.addEventListener( 'click', () => {
-				logo.value = '0';
-				preview.hidden = true;
-			} );
-		element.addEventListener( 'submit', ( event ) => {
-			event.preventDefault();
-			save( element );
-		} );
-	}
-
-	function save( element ) {
-		const button = element.querySelector( '[type="submit"]' );
-		const message = element.querySelector(
-			'[data-perfschema-org-message]'
-		);
-		const data = new window.FormData( element );
-		const body = { same_as: data.getAll( 'same_as[]' ).filter( Boolean ) };
-		data.forEach( ( value, key ) => {
-			if ( 'same_as[]' !== key ) {
-				body[ key ] = value;
-			}
-		} );
-		element
-			.querySelectorAll( '[data-perfschema-field-note]' )
-			.forEach( ( note ) => ( note.hidden = true ) );
-		message.textContent = '';
-		button.disabled = true;
-		apiFetch( { path: ns + '/organization', method: 'POST', data: body } )
-			.then(
-				( answer ) => {
-					message.textContent = answer.message || '';
-					Object.keys( answer.left_out || {} ).forEach( ( key ) => {
-						const name = 'address' === key ? 'street_address' : key;
-						if ( 'found' === answer.left_out[ key ] ) {
-							fieldNote(
-								name,
-								__(
-									"Not added: this isn't shown on your home page. Add it to the page, for example in the footer, then save again.",
-									'performant-schema-markup'
-								)
-							);
-						} else if ( 'held' === answer.left_out[ key ] ) {
-							fieldNote(
-								name,
-								__(
-									'Not added yet: it is added after a check finds it on your home page.',
-									'performant-schema-markup'
-								)
-							);
-						}
-					} );
-				},
-				( error ) => {
-					const field = error && error.data && error.data.field;
-					if ( field ) {
-						fieldNote(
-							field,
-							error.message ||
-								__(
-									'Something went wrong.',
-									'performant-schema-markup'
-								)
-						);
-					} else {
-						showError( error );
-					}
-				}
-			)
-			.finally( () => ( button.disabled = false ) );
+	// The box shows what is saved: while the request runs it is disabled, and on failure it goes back.
+	function keepData( box ) {
+		notice.hidden = true;
+		box.disabled = true;
+		apiFetch( {
+			path: ns + '/settings',
+			method: 'POST',
+			data: { keep_data: box.checked },
+		} )
+			.catch( ( error ) => {
+				box.checked = ! box.checked;
+				showError( error );
+			} )
+			.finally( () => ( box.disabled = false ) );
 	}
 
 	const copyDiagnostics = $( '[data-perfschema-copy-diagnostics]' );

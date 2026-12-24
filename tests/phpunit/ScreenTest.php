@@ -172,12 +172,14 @@ class ScreenTest extends WP_UnitTestCase {
 	}
 
 	public function test_script_only_on_our_screen(): void {
-		foreach ( array( 'index.php', 'edit.php' ) as $hook ) {
+		foreach ( array( 'index.php', 'edit.php', 'tools.php' ) as $hook ) {
 			Screen::enqueue( $hook );
 			$this->assertFalse( wp_script_is( 'perfschema-screen', 'enqueued' ), $hook );
+			$this->assertFalse( wp_script_is( 'perfschema-organization', 'enqueued' ), $hook );
 		}
 		Screen::enqueue( Screen::HOOK );
 		$this->assertTrue( wp_script_is( 'perfschema-screen', 'enqueued' ) );
+		$this->assertTrue( wp_script_is( 'perfschema-organization', 'enqueued' ) );
 	}
 
 	public function test_the_foot_box_holds_the_diagnostics_within_10_queries(): void {

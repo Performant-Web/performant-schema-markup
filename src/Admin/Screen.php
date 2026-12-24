@@ -24,6 +24,7 @@ final class Screen {
 	public const HOOK  = 'tools_page_performant-schema-markup';
 	public const RICH  = 'https://search.google.com/test/rich-results';
 	private const JS   = 'perfschema-screen';
+	private const ORG  = 'perfschema-organization';
 	private const VIEW = __DIR__ . '/views/';
 
 	/**
@@ -65,6 +66,9 @@ final class Screen {
 		}
 		wp_enqueue_script( self::JS, plugins_url( 'assets/js/screen.js', PERFSCHEMA_FILE ), array( 'wp-api-fetch', 'wp-i18n' ), PERFSCHEMA_VERSION, true );
 		wp_set_script_translations( self::JS, 'performant-schema-markup' );
+		// The organisation form's script: a separate file so screen.js stays under the size limit (AGENTS.md).
+		wp_enqueue_script( self::ORG, plugins_url( 'assets/js/organization.js', PERFSCHEMA_FILE ), array( 'wp-api-fetch', 'wp-i18n' ), PERFSCHEMA_VERSION, true );
+		wp_set_script_translations( self::ORG, 'performant-schema-markup' );
 		wp_enqueue_media();
 	}
 

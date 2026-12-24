@@ -33,10 +33,15 @@ test.describe( 'Switch on', () => {
 		await page.goto( SCREEN );
 		await page.getByRole( 'button', { name: 'Check now' } ).click();
 		const plan = page.locator( '[data-perfschema-plan]' );
-		for ( let i = 0; i < 120 && ( await page.locator( '[data-perfschema-pages]' ).count() ) === 0; i++ ) {
-			runDueCron();
-			await page.waitForTimeout( 2_000 );
-		}
+		await expect
+			.poll(
+				async () => {
+					runDueCron();
+					return page.locator( '[data-perfschema-pages]' ).count();
+				},
+				{ timeout: 240_000, intervals: [ 2_000 ] }
+			)
+			.toBeGreaterThan( 0 );
 		await expect( page.locator( '[data-perfschema-pages]' ) ).toBeVisible();
 
 		await expect( plan ).toBeVisible();
@@ -56,6 +61,19 @@ test.describe( 'Switch on', () => {
 		await expect( form.locator( '[data-perfschema-field="email"] [data-perfschema-field-note]' ) ).toHaveText(
 			"Not added: this isn't shown on your home page. Add it to the page, for example in the footer, then save again."
 		);
+
+		// Keep data: a failed save leaves the box as it was saved and says why.
+		const keep = page.locator( '[data-perfschema-keep-data]' );
+		const saved = await keep.isChecked();
+		await page.route(
+			( url ) => decodeURIComponent( url.href ).includes( 'performant-schema' ) && url.href.includes( 'settings' ),
+			( route ) => route.fulfill( { status: 500, contentType: 'application/json', body: JSON.stringify( { code: 'failed', message: 'Could not save.' } ) } )
+		);
+		await keep.click();
+		await expect( page.locator( '#perfschema-screen [data-perfschema-notice]' ) ).toBeVisible();
+		await expect( keep ).toBeEnabled();
+		await expect( keep ).toBeChecked( { checked: saved } );
+		await page.unroute( ( url ) => decodeURIComponent( url.href ).includes( 'performant-schema' ) && url.href.includes( 'settings' ) );
 
 		const html = await ( await request.get( '/' ) ).text();
 		const blocks = [ ...html.matchAll( /<script type="application\/ld\+json" data-perfschema>([\s\S]*?)<\/script>/g ) ];
