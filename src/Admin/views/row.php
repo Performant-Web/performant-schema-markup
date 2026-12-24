@@ -25,7 +25,7 @@ $perfschema_link    = array(
 <tr data-perfschema-row data-status="<?php echo esc_attr( (string) $perfschema_row['status'] ); ?>">
 	<td>
 		<details>
-			<summary><strong><?php echo esc_html( Screen::title( $perfschema_row ) ); ?></strong></summary>
+			<summary style="min-height:24px;padding-block:4px"><strong><?php echo esc_html( Screen::title( $perfschema_row ) ); ?></strong></summary>
 			<div data-perfschema-detail>
 				<?php foreach ( (array) ( $perfschema_detail['items'] ?? array() ) as $perfschema_item ) : ?>
 					<p>
