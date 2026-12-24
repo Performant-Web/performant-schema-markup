@@ -173,8 +173,7 @@ final class Pages {
 		$gone  = array();
 		$last  = 0;
 		$size  = 0;
-		$more  = true;
-		while ( $more ) {
+		do {
 			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT id, url_hash FROM {$table} WHERE id > %d ORDER BY id ASC LIMIT 500", $last ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Our table.
 			$size = count( (array) $rows );
 			foreach ( (array) $rows as $row ) {
