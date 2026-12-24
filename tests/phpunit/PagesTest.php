@@ -180,6 +180,25 @@ class PagesTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Only this site's own addresses resolve: a `www` form of the home host, or another host whose name starts with ours, is refused without a request.
+	 */
+	public function test_resolve_refuses_other_hosts(): void {
+		add_filter(
+			'pre_http_request',
+			function () {
+				$this->fail( 'A request was made.' );
+				return false;
+			}
+		);
+		$host = (string) wp_parse_url( home_url( '/' ), PHP_URL_HOST );
+		$id   = (int) end( $this->seed['posts'] );
+		$link = get_permalink( $id );
+		$this->assertNull( Pages::resolve( str_replace( '://' . $host, '://www.' . $host, $link ) ) );
+		$this->assertNull( Pages::resolve( 'http://' . $host . '.evil.test/?p=' . $id ) );
+		$this->assertNull( Pages::resolve( 'https://' . $host . '.evil.test/' ) );
+	}
+
+	/**
 	 * A row to save.
 	 *
 	 * @param string $slug     Last part of the URL.
