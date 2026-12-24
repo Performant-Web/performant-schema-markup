@@ -21,7 +21,7 @@ class WooAdapterTest extends WP_UnitTestCase {
 	public function set_up(): void {
 		parent::set_up();
 		if ( ! class_exists( 'WooCommerce' ) ) {
-			$this->markTestSkipped( 'WooCommerce is not active.' );
+			$this->fail( 'WooCommerce must be active (SPEC §12; .dev.env WOOCOMMERCE=on).' );
 		}
 		delete_option( Settings::OPTION );
 		Printer::reset();

@@ -20,7 +20,7 @@ define( 'WP_TESTS_PHPUNIT_POLYFILLS_PATH', dirname( __DIR__, 2 ) . '/vendor/yoas
 
 require_once $perfschema_tests_dir . '/includes/functions.php';
 
-// WooCommerce, when the site has it (bin/dev up with WOOCOMMERCE=on); its tests skip without it.
+// WooCommerce, when the site has it (bin/dev up with WOOCOMMERCE=on); its tests fail without it.
 $perfschema_woocommerce = dirname( __DIR__, 3 ) . '/woocommerce/woocommerce.php';
 
 tests_add_filter(

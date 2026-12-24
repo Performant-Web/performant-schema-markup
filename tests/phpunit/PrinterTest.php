@@ -23,6 +23,8 @@ class PrinterTest extends WP_UnitTestCase {
 		parent::set_up();
 		Printer::reset();
 		remove_all_actions( 'wp_footer' ); // The theme's footer hooks are not under test.
+		// WooCommerce hooks this one itself: this test is about what we add.
+		remove_all_filters( 'woocommerce_structured_data_product' );
 	}
 
 	public function tear_down(): void {
@@ -75,8 +77,14 @@ class PrinterTest extends WP_UnitTestCase {
 		global $wpdb;
 		Settings::get();
 		$before = $wpdb->num_queries;
+		$wp_cbs = isset( $GLOBALS['wp_filter']['wp'] ) ? count( $GLOBALS['wp_filter']['wp']->callbacks, COUNT_RECURSIVE ) : 0;
 		Printer::register();
 		$this->assertSame( 0, $wpdb->num_queries - $before );
+		$after = isset( $GLOBALS['wp_filter']['wp'] ) ? count( $GLOBALS['wp_filter']['wp']->callbacks, COUNT_RECURSIVE ) : 0;
+		$this->assertSame( $wp_cbs, $after, 'Nothing of ours is hooked on wp.' );
+		$this->assertFalse( has_filter( 'wpseo_schema_graph' ) );
+		$this->assertFalse( has_filter( 'rank_math/json_ld' ) );
+		$this->assertFalse( has_filter( 'woocommerce_structured_data_product' ) );
 	}
 
 	public function test_marker_is_capped_at_2kb_and_reads_back(): void {
@@ -166,8 +174,9 @@ class PrinterTest extends WP_UnitTestCase {
 		do_action( 'wp_head' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core hook.
 		$out = (string) ob_get_clean();
 		$this->assertSame( 1, substr_count( $out, 'data-perfschema>' ) );
-		$this->assertSame( 1, substr_count( $out, '</script>' ) );
-		preg_match( '/data-perfschema>(.*)<\/script>/s', $out, $m );
+		// Other plugins (WooCommerce) print their own scripts in wp_head: look at ours only.
+		preg_match( '/<script[^>]*data-perfschema>(.*?)<\/script>/s', $out, $m );
+		$this->assertStringNotContainsString( '</script', $m[1], 'Nothing in the data closes our script early.' );
 		$data = json_decode( $m[1], true );
 		$this->assertStringNotContainsString( '<', $data['@graph'][0]['headline'] );
 		$this->assertSame( array( 'article' ), json_decode( substr( Printer::marker(), 21, -4 ), true )['printed'] );
