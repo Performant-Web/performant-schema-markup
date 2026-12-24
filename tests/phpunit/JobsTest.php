@@ -36,10 +36,18 @@ class JobsTest extends WP_UnitTestCase {
 	 */
 	private int $throw_from = 0;
 
+	/**
+	 * Runs inside the callback, while the batch is in progress; null for nothing.
+	 *
+	 * @var callable|null
+	 */
+	private $inside = null;
+
 	public function set_up() {
 		parent::set_up();
 		$this->calls      = 0;
 		$this->throw_from = 0;
+		$this->inside     = null;
 		Jobs::register(
 			't',
 			array(
@@ -47,6 +55,9 @@ class JobsTest extends WP_UnitTestCase {
 				'callback'   => function ( array $state, float $deadline ) {
 					++$this->calls;
 					$this->deadline = $deadline;
+					if ( $this->inside ) {
+						( $this->inside )();
+					}
 					if ( $this->throw_from && $this->calls >= $this->throw_from ) {
 						throw new \RuntimeException( str_repeat( 'x', 300 ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Test.
 					}
@@ -145,6 +156,74 @@ class JobsTest extends WP_UnitTestCase {
 		$this->lock_option( time() - 100 );
 		Jobs::run( 't' );
 		$this->assertSame( 1, $this->calls );
+	}
+
+	/**
+	 * The watchdog is due time_limit + 60 + 1 seconds after the batch starts, and is gone once the job ends.
+	 */
+	public function test_watchdog_is_due_during_batch_and_cleared_when_done() {
+		$seen         = array();
+		$this->inside = function () use ( &$seen ) {
+			$seen[] = array( time(), wp_next_scheduled( 'perfschema_job_t' ) );
+		};
+		Jobs::start( 't' );
+		for ( $i = 1; $i <= 3; $i++ ) {
+			do_action( 'perfschema_job_t' );
+		}
+		$this->assertCount( 3, $seen );
+		foreach ( $seen as [ $now, $due ] ) {
+			$this->assertGreaterThanOrEqual( $now + 5 + 60, $due, 'watchdog not earlier than the grace period' );
+			$this->assertLessThanOrEqual( $now + 5 + 62, $due, 'watchdog not later than the grace period' );
+		}
+		$this->assertFalse( Jobs::status( 't' )['running'] );
+		$this->assertFalse( wp_next_scheduled( 'perfschema_job_t' ), 'no watchdog after the job is done' );
+	}
+
+	/**
+	 * After a batch that is not done, the next batch is due now; the watchdog must not be left behind.
+	 */
+	public function test_batch_not_done_queues_only_the_next_batch() {
+		Jobs::start( 't' );
+		do_action( 'perfschema_job_t' );
+		$this->assertTrue( Jobs::status( 't' )['running'] );
+		$next = wp_next_scheduled( 'perfschema_job_t' );
+		if ( function_exists( 'as_has_scheduled_action' ) ) {
+			$this->assertTrue( as_has_scheduled_action( 'perfschema_job_t', array(), 'perfschema' ) );
+		}
+		$this->assertTrue( false === $next || $next <= time() + 1, 'a WP-Cron event, if any, is the next batch and due now' );
+	}
+
+	public function test_cancel_during_run_clears_watchdog() {
+		Jobs::start( 't' );
+		do_action( 'perfschema_job_t' );
+		$this->assertNotFalse( wp_next_scheduled( 'perfschema_job_t' ) );
+		Jobs::cancel( 't' );
+		$this->assertFalse( wp_next_scheduled( 'perfschema_job_t' ) );
+	}
+
+	public function test_cancel_leaves_no_pending_action_in_group() {
+		if ( ! function_exists( 'as_get_scheduled_actions' ) ) {
+			$this->markTestSkipped( 'Action Scheduler is not loaded.' );
+		}
+		Jobs::start( 't' );
+		$this->assertNotEmpty( $this->pending_group_actions() );
+		Jobs::cancel( 't' );
+		$this->assertSame( array(), $this->pending_group_actions() );
+	}
+
+	/**
+	 * Pending Action Scheduler action IDs in our group.
+	 *
+	 * @return array<int, mixed>
+	 */
+	private function pending_group_actions(): array {
+		return as_get_scheduled_actions(
+			array(
+				'group'  => 'perfschema',
+				'status' => 'pending',
+			),
+			'ids'
+		);
 	}
 
 	public function test_unschedule_all_and_delete_all() {
