@@ -31,6 +31,7 @@ $schemalab_settings = static function (): array {
 			'hide_image'            => false,
 			'footer_phone'          => '',
 			'status'                => array(),
+			'extra_article_post'    => 0,
 		),
 		is_array( $saved ) ? $saved : array()
 	);
@@ -67,6 +68,23 @@ foreach ( array( 'yoast', 'rankmath', 'theme', 'broken' ) as $schemalab_stub ) {
 		require $schemalab_dir . 'stubs/' . $schemalab_stub . '.php';
 	}
 }
+
+// An extra Article on one post, so a check finds a second one beside ours (no-duplicates.spec).
+add_action(
+	'wp_footer',
+	static function (): void {
+		$id = (int) schemalab_setting( 'extra_article_post', 0 );
+		if ( $id && is_singular() && get_queried_object_id() === $id ) {
+			schemalab_print_block(
+				array(
+					'@context' => 'https://schema.org',
+					'@type'    => 'Article',
+					'headline' => 'Extra article from the lab',
+				)
+			);
+		}
+	}
+);
 
 add_action(
 	'template_redirect',
