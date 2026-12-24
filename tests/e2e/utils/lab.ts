@@ -25,14 +25,25 @@ export function installLab(): void {
 	wpCli( 'theme activate schema-lab' );
 }
 
-/** Remove the loader and its option, and switch back to the previous theme. */
+/**
+ * Remove the loader and its option, and switch back to the previous theme. If that theme's file is
+ * missing, fall back to another installed theme: the lab theme calls the loader's functions and would
+ * fatal once the loader is gone.
+ */
 export function removeLab(): void {
 	const previous = testsCli( `cat ${ PREVIOUS_THEME } 2>/dev/null || true` ).trim();
-	if ( /^[\w-]+$/.test( previous ) && previous !== 'schema-lab' ) {
-		wpCli( `theme activate ${ previous }` );
+	const target = /^[\w-]+$/.test( previous ) && previous !== 'schema-lab' ? previous : firstOtherTheme();
+	if ( target ) {
+		wpCli( `theme activate ${ target }` );
 	}
 	wpCli( 'option delete schemalab_settings' );
 	testsCli( `rm -f ${ LOADER } ${ PREVIOUS_THEME }` );
+}
+
+/** The first installed theme that is not the lab's, or '' when there is none. */
+function firstOtherTheme(): string {
+	const names = testsCli( 'wp theme list --field=name' ).split( '\n' ).map( ( name ) => name.trim() );
+	return names.find( ( name ) => /^[\w-]+$/.test( name ) && name !== 'schema-lab' ) ?? '';
 }
 
 /** Merge settings into the lab's option and save them through WP-CLI. */
