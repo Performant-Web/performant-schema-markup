@@ -97,6 +97,7 @@ final class Lifecycle {
 	public static function uninstall(): void {
 		if ( is_multisite() ) {
 			self::for_each_site( array( self::class, 'uninstall_site' ) );
+			delete_site_option( 'perfschema_network_changed' ); // Run state: removed whatever "Keep data" says (SPEC §14).
 			return;
 		}
 		self::uninstall_site();
