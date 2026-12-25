@@ -65,6 +65,8 @@ test.describe( 'Left out', () => {
 			expect( missing, `no shown value of ours is absent from ${ url }` ).toEqual( [] );
 		}
 		const hidden = ( await unseen( page, post ) ).items.find( ( item ) => hasType( item, 'Article' ) );
+		// Without this, an absent Article would make the two checks below pass vacuously.
+		expect( hidden, 'an Article of ours on the post' ).toBeDefined();
 		expect( hidden?.author ).toBeUndefined();
 		expect( hidden?.image ).toBeUndefined();
 
