@@ -28,6 +28,13 @@ final class Jobs {
 	private static array $jobs = array();
 
 	/**
+	 * Whether Action Scheduler's actions table exists, by blog ID, for this request.
+	 *
+	 * @var array<int, bool>
+	 */
+	private static array $as_tables = array();
+
+	/**
 	 * Register a job. Only adds a hook; no option is read.
 	 *
 	 * @param string               $name Job name.
@@ -189,7 +196,8 @@ final class Jobs {
 	 */
 	private static function delete_action_scheduler_rows(): void {
 		global $wpdb;
-		if ( ! function_exists( 'as_get_scheduled_actions' ) || ! class_exists( 'ActionScheduler' ) ) {
+		// A site that never ran Action Scheduler has none of our rows; querying its missing tables logs errors.
+		if ( ! function_exists( 'as_get_scheduled_actions' ) || ! class_exists( 'ActionScheduler' ) || ! self::action_scheduler_tables_exist() ) {
 			return;
 		}
 		for ( $page = 0; $page < 100; $page++ ) {
@@ -291,9 +299,24 @@ final class Jobs {
 	 */
 	private static function unschedule( string $name ): void {
 		self::unschedule_cron( $name );
-		if ( function_exists( 'as_unschedule_all_actions' ) ) {
+		if ( function_exists( 'as_unschedule_all_actions' ) && self::action_scheduler_tables_exist() ) {
 			as_unschedule_all_actions( self::hook( $name ), array(), self::GROUP );
 		}
+	}
+
+	/**
+	 * Whether Action Scheduler's actions table exists on the current site. Cached per blog for the
+	 * request: the check is one query and a cancel can ask more than once. Callers check that
+	 * Action Scheduler is loaded first.
+	 */
+	private static function action_scheduler_tables_exist(): bool {
+		global $wpdb;
+		$blog = (int) get_current_blog_id();
+		if ( ! isset( self::$as_tables[ $blog ] ) ) {
+			$table                    = $wpdb->prefix . 'actionscheduler_actions';
+			self::$as_tables[ $blog ] = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) ) === $table; // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Looking for Action Scheduler's table.
+		}
+		return self::$as_tables[ $blog ];
 	}
 
 	/**
