@@ -14,6 +14,7 @@ export type LabSettings = {
 	hide_image?: boolean;
 	footer_phone?: string;
 	status?: Record< number, 404 | 301 >;
+	extra_article_post?: number;
 };
 
 /** Copy the loader in and switch to the lab theme, remembering the one the site had. */
@@ -131,3 +132,45 @@ export function shownPage( url: string ): { url: string; status: string; items: 
 	return JSON.parse( testsCli( `wp performant-schema show '${ url.replace( /'/g, '' ) }' --format=json` ) );
 }
 
+
+/** The lab's stub sets for the §12 P1 and P4 specs: none, then each stub in turn. */
+export const STUB_SETS: { name: string; stubs: NonNullable< LabSettings[ 'stubs' ] > }[] = [
+	{ name: 'no stub', stubs: [] },
+	{ name: 'lab-yoast-stub', stubs: [ 'yoast' ] },
+	{ name: 'lab-rankmath-stub', stubs: [ 'rankmath' ] },
+	{ name: 'lab-theme-stub', stubs: [ 'theme' ] },
+];
+
+/** Forget earlier checks and give the site the organisation details the plan needs. */
+export function freshStart( phone: string ): void {
+	forgetChecks();
+	testsCli( `wp eval 'update_option( "perfschema_organization", array( "name" => get_bloginfo( "name" ), "telephone" => "${ phone }" ) );'` );
+}
+
+export type Sample = { label: string; url: string; id: number };
+
+/** The newest published item of a type by post_modified_gmt, then ID (SPEC §8 F3). */
+function newest( type: string ): Sample {
+	const rows = JSON.parse( wpCli( `post list --post_type=${ type } --post_status=publish --posts_per_page=-1 --fields=ID,post_modified_gmt,url --format=json` ) || '[]' ) as { ID: number; post_modified_gmt: string; url: string }[];
+	rows.sort( ( a, b ) => b.post_modified_gmt.localeCompare( a.post_modified_gmt ) || b.ID - a.ID );
+	return { label: `newest ${ type }`, url: rows[ 0 ].url, id: rows[ 0 ].ID };
+}
+
+/** Whether WooCommerce is active on the dev site. */
+export function wooActive(): boolean {
+	return testsCli( 'wp plugin is-active woocommerce && echo yes || true' ).includes( 'yes' );
+}
+
+/** The sample pages (F3): home, the newest post, and the newest product when WooCommerce is on. */
+export function samplePages(): Sample[] {
+	const samples: Sample[] = [ { label: 'home', url: '/', id: 0 }, newest( 'post' ) ];
+	if ( wooActive() ) {
+		samples.push( newest( 'product' ) );
+	}
+	return samples;
+}
+
+/** Whether an item is ours: its @id holds #/perfschema/ (our block or our item in a stub's graph). */
+export function isOurs( item: any ): boolean {
+	return String( item?.[ '@id' ] ?? '' ).includes( '#/perfschema/' );
+}
