@@ -166,6 +166,22 @@ class CliTest extends WP_UnitTestCase {
 		$this->assertCount( 0, $this->requests );
 	}
 
+	public function test_finding_row_joins_an_array_property(): void {
+		$finding = array(
+			'level'    => 'error',
+			'code'     => 'missing',
+			'item'     => 'Article',
+			'property' => array( 'author.url', 'author.sameAs' ),
+			'message'  => 'm',
+			'fix'      => 'f',
+		);
+		$row     = Cli::finding_row( $finding );
+		$this->assertSame( 'author.url, author.sameAs', $row['property'] );
+		$this->assertSame( 'Article', $row['item'] );
+		$this->assertSame( 'name', Cli::finding_row( array( 'property' => 'name' ) )['property'] );
+		$this->assertSame( '', Cli::finding_row( array() )['fix'] );
+	}
+
 	public function test_check_refuses_when_busy_or_without_table(): void {
 		CheckJob::start();
 		$this->assertSame( 1, Cli::exit_code( Cli::check_rows( null ) ) );
