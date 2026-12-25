@@ -194,15 +194,23 @@ class JobsTest extends WP_UnitTestCase {
 	}
 
 	public function test_cancel_during_run_clears_watchdog() {
+		// Cancel from inside the batch, where the watchdog is set; finish_batch then saves nothing and queues nothing.
+		$this->inside = function () {
+			// The watchdog is always a WP-Cron event (Jobs::run), whether or not Action Scheduler is loaded.
+			$this->assertNotFalse( wp_next_scheduled( 'perfschema_job_t' ), 'watchdog set during the batch' );
+			Jobs::cancel( 't' );
+		};
 		Jobs::start( 't' );
+		// The next batch is an Action Scheduler action when AS is loaded (WooCommerce bundles it); start queues it.
+		$as = function_exists( 'as_has_scheduled_action' );
+		if ( $as ) {
+			$this->assertTrue( as_has_scheduled_action( 'perfschema_job_t', array(), 'perfschema' ), 'a batch is queued before the run' );
+		}
 		do_action( 'perfschema_job_t' );
-		// With Action Scheduler loaded (WooCommerce bundles it) the watchdog is an AS action, not a WP-Cron event.
-		$has_watchdog = function_exists( 'as_has_scheduled_action' )
-			? static fn() => as_has_scheduled_action( 'perfschema_job_t', array(), 'perfschema' )
-			: static fn() => false !== wp_next_scheduled( 'perfschema_job_t' );
-		$this->assertTrue( $has_watchdog() );
-		Jobs::cancel( 't' );
-		$this->assertFalse( $has_watchdog() );
+		$this->assertFalse( wp_next_scheduled( 'perfschema_job_t' ), 'cancel clears the WP-Cron watchdog' );
+		if ( $as ) {
+			$this->assertFalse( as_has_scheduled_action( 'perfschema_job_t', array(), 'perfschema' ), 'cancel clears the next AS batch' );
+		}
 	}
 
 	public function test_cancel_leaves_no_pending_action_in_group() {
