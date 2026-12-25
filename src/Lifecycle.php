@@ -16,7 +16,7 @@ final class Lifecycle {
 	/**
 	 * Schema number (not the plugin version): migrations key on it.
 	 */
-	public const DB_VERSION = '1';
+	public const DB_VERSION = '2';
 
 	private const VERSION_OPTION = 'perfschema_db_version';
 	private const STATE_OPTION   = 'perfschema_state';
@@ -42,6 +42,7 @@ final class Lifecycle {
 	 */
 	private const MIGRATIONS = array(
 		'1' => 'migrate_1',
+		'2' => 'migrate_2',
 	);
 
 	/**
@@ -170,8 +171,9 @@ final class Lifecycle {
 		if ( self::DB_VERSION === (string) get_option( self::VERSION_OPTION ) && self::table_exists() ) {
 			return true;
 		}
-		// Every migration again: a missing table with a current version (dropped, restored without tables) would skip them all. They are idempotent.
-		self::run_migrations( '0' );
+		// A missing table gets every migration again, from 0: a current version with no table (dropped, restored without tables) would skip them all. They are idempotent.
+		$from = self::table_exists() ? (string) get_option( self::VERSION_OPTION, '0' ) : '0';
+		self::run_migrations( $from );
 		return self::table_exists();
 	}
 
@@ -225,7 +227,7 @@ final class Lifecycle {
 			if ( version_compare( (string) $version, $from, '<=' ) ) {
 				continue;
 			}
-			if ( ! self::$method() ) {
+			if ( ! self::$method( $from ) ) {
 				return;
 			}
 			update_option( self::VERSION_OPTION, (string) $version, true );
@@ -234,8 +236,11 @@ final class Lifecycle {
 
 	/**
 	 * Schema 1: the pages table. Records or clears table_error.
+	 *
+	 * @param string $from Version the run started from (unused).
+	 * @return bool Whether the table exists.
 	 */
-	private static function migrate_1(): bool {
+	private static function migrate_1( string $from ): bool { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Part of the migration signature; schema 1 starts from nothing.
 		global $wpdb;
 		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
 
@@ -245,17 +250,60 @@ final class Lifecycle {
 		$exists = self::table_exists();
 		$wpdb->suppress_errors( $suppress );
 
+		self::record_table_result( $exists, $error, 'The pages table could not be created.' );
+		return $exists;
+	}
+
+	/**
+	 * Schema 2: post_type widened to 32 characters (SPEC §9). An upgrade from 1 flags the site stale, so nothing new prints until the owner checks again (SPEC §14).
+	 *
+	 * @param string $from Version the run started from: '1' means an existing v0.1 site.
+	 * @return bool Whether the column is widened.
+	 */
+	private static function migrate_2( string $from ): bool {
+		global $wpdb;
+		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+
+		$suppress = $wpdb->suppress_errors( true );
+		dbDelta( self::schema() );
+		$error = (string) $wpdb->last_error;
+		$wide  = self::post_type_is_wide();
+		$wpdb->suppress_errors( $suppress );
+
+		self::record_table_result( $wide, $error, 'The pages table could not be upgraded.' );
+		if ( $wide && '1' === $from ) { // From the version the run started on: a fresh install passes through 1 on its way.
+			Pages::mark_site_stale( 'rules' );
+		}
+		return $wide;
+	}
+
+	/**
+	 * Whether the post_type column is varchar(32), read from the table itself.
+	 */
+	private static function post_type_is_wide(): bool {
+		global $wpdb;
+		$row = $wpdb->get_row( 'SHOW COLUMNS FROM `' . esc_sql( self::table() ) . "` LIKE 'post_type'", ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- Table name is ours.
+		return is_array( $row ) && 'varchar(32)' === $row['Type'];
+	}
+
+	/**
+	 * Record a failed table step in table_error (shown by F7's status line), or clear it.
+	 *
+	 * @param bool   $ok      Whether the step left the table as it should be.
+	 * @param string $error   The database's last error, if any.
+	 * @param string $message What to record when the database gave none.
+	 */
+	private static function record_table_result( bool $ok, string $error, string $message ): void {
 		self::update_state(
-			static function ( array $state ) use ( $exists, $error ): array {
-				if ( $exists ) {
+			static function ( array $state ) use ( $ok, $error, $message ): array {
+				if ( $ok ) {
 					unset( $state['table_error'] );
 				} else {
-					$state['table_error'] = substr( '' !== $error ? $error : 'The pages table could not be created.', 0, 200 );
+					$state['table_error'] = substr( '' !== $error ? $error : $message, 0, 200 );
 				}
 				return $state;
 			}
 		);
-		return $exists;
 	}
 
 	/**
@@ -272,7 +320,7 @@ final class Lifecycle {
   url text NOT NULL,
   object_type varchar(10) NOT NULL,
   object_id bigint(20) unsigned NOT NULL DEFAULT 0,
-  post_type varchar(20) NOT NULL DEFAULT '',
+  post_type varchar(32) NOT NULL DEFAULT '',
   status varchar(10) NOT NULL,
   severity tinyint(4) NOT NULL DEFAULT 0,
   errors smallint(5) unsigned NOT NULL DEFAULT 0,
