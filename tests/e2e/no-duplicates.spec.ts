@@ -1,5 +1,5 @@
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
-import { testsCli, wpCli } from './utils/debug-log';
+import { wpCli } from './utils/debug-log';
 import { seedFixture } from './utils/fixture';
 import { checkAll, forgetChecks, freshStart, hasType, installLab, isOurs, ldBlocks, ldItems, removeLab, samplePages, setLab, shownPage, STUB_SETS, switchOn } from './utils/lab';
 
@@ -79,9 +79,9 @@ test.describe( 'No duplicates', () => {
 		setLab( { extra_article_post: other!.ID } );
 		try {
 			expect( ( await kindsWithOurs( request, other!.url ) ).Article, 'the lab prints its extra Article' ).toBe( 2 );
-			// Changing the lab's option does not make the page stale, so check that page itself (F3), through
-			// Runner: `wp performant-schema check --url` prints findings and warns on an array property (#134).
-			testsCli( `wp eval 'Performant\\SchemaMarkup\\Check\\Runner::single( "${ other!.url }" );'` );
+			// Changing the lab's option does not make the page stale, so check that page itself (F3) with the
+			// documented single check (SPEC §8), the same Runner the admin's Check now uses for one page.
+			wpCli( `performant-schema check --url='${ other!.url }'` );
 			const findings = shownPage( other!.url ).findings;
 			const duplicate = findings.find( ( finding ) => finding.code === 'duplicate' && finding.kind === 'article' );
 			expect( duplicate, `a duplicate finding for Article in ${ JSON.stringify( findings ) }` ).toBeTruthy();
