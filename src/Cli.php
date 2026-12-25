@@ -436,15 +436,24 @@ final class Cli {
 			\WP_CLI::log( 'No findings.' );
 			return;
 		}
-		$rows = array();
-		foreach ( $findings as $finding ) {
-			$row = array();
-			foreach ( self::FINDINGS as $column ) {
-				$row[ $column ] = (string) ( $finding[ $column ] ?? '' );
-			}
-			$rows[] = $row;
-		}
+		$rows = array_map( array( self::class, 'finding_row' ), $findings );
 		\WP_CLI\Utils\format_items( $format, $rows, self::FINDINGS );
+	}
+
+	/**
+	 * One table row for a finding. A rule that names several properties stores them as a list; the
+	 * cell joins them, since a bare (string) cast of an array warns and prints "Array".
+	 *
+	 * @param array<string,mixed> $finding The finding.
+	 * @return array<string,string> The cells, keyed by column.
+	 */
+	public static function finding_row( array $finding ): array {
+		$row = array();
+		foreach ( self::FINDINGS as $column ) {
+			$value          = $finding[ $column ] ?? '';
+			$row[ $column ] = is_array( $value ) ? implode( ', ', $value ) : (string) $value;
+		}
+		return $row;
 	}
 
 	/**
