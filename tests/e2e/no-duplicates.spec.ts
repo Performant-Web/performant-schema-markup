@@ -1,5 +1,5 @@
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
-import { wpCli } from './utils/debug-log';
+import { testsCli, wpCli } from './utils/debug-log';
 import { seedFixture } from './utils/fixture';
 import { checkAll, forgetChecks, freshStart, hasType, installLab, isOurs, ldBlocks, ldItems, removeLab, samplePages, setLab, shownPage, STUB_SETS, switchOn } from './utils/lab';
 
@@ -52,8 +52,11 @@ test.describe( 'No duplicates', () => {
 						expect( counts.Article, `no Article of ours on ${ sample.label } ${ when }` ).toBeUndefined();
 					}
 				}
-				// Something of ours is printed, or the counts above prove nothing.
-				expect( oursSeen, `items of ours on the sample pages ${ when }, ${ set.name }` ).toBeGreaterThan( 0 );
+				// With no stub, something of ours is printed, or the counts above prove nothing. With the
+				// Yoast SEO or Rank Math stub, ours completes their items instead (F5), so none may be ours.
+				if ( set.stubs.length === 0 ) {
+					expect( oursSeen, `items of ours on the sample pages ${ when }, ${ set.name }` ).toBeGreaterThan( 0 );
+				}
 			}
 		} );
 	}
@@ -76,9 +79,11 @@ test.describe( 'No duplicates', () => {
 		setLab( { extra_article_post: other!.ID } );
 		try {
 			expect( ( await kindsWithOurs( request, other!.url ) ).Article, 'the lab prints its extra Article' ).toBe( 2 );
-			checkAll();
-			const duplicate = shownPage( other!.url ).findings.find( ( finding ) => finding.code === 'duplicate' && finding.kind === 'Article' );
-			expect( duplicate, 'a duplicate finding for Article' ).toBeTruthy();
+			// Changing the lab's option does not make the page stale, so check that page itself (F3).
+			testsCli( `wp performant-schema check --url='${ other!.url }'` );
+			const findings = shownPage( other!.url ).findings;
+			const duplicate = findings.find( ( finding ) => finding.code === 'duplicate' && finding.kind === 'Article' );
+			expect( duplicate, `a duplicate finding for Article in ${ JSON.stringify( findings ) }` ).toBeTruthy();
 			expect( duplicate.action ).toBe( 'stop_adding_ours' );
 		} finally {
 			setLab( { extra_article_post: 0 } );
