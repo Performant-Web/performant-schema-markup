@@ -186,7 +186,7 @@ class MultisiteTest extends WP_UnitTestCase {
 		$this->assertNull( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( Lifecycle::table() ) ) ) ); // phpcs:ignore WordPress.DB
 		$rows = Cli::list_rows( array() );
 		$this->assertIsArray( $rows );
-		$this->assertSame( '1', get_option( 'perfschema_db_version' ) );
+		$this->assertSame( '2', get_option( 'perfschema_db_version' ) );
 		$this->assertTrue( Lifecycle::table_exists() );
 		restore_current_blog();
 	}
@@ -260,5 +260,48 @@ class MultisiteTest extends WP_UnitTestCase {
 		switch_to_blog( $second );
 		$this->assertFalse( get_option( 'perfschema_job_quiet' ) );
 		restore_current_blog();
+	}
+
+	/**
+	 * Turn the current site's pages table back into a v0.1 table at version '1'.
+	 */
+	private function downgrade_to_v01(): void {
+		global $wpdb;
+		$wpdb->query( 'ALTER TABLE `' . Lifecycle::table() . "` MODIFY post_type varchar(20) NOT NULL DEFAULT ''" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- Test fixture; table name is ours.
+		update_option( 'perfschema_db_version', '1', true );
+	}
+
+	/**
+	 * The current site's post_type column type.
+	 */
+	private function post_type_type(): string {
+		global $wpdb;
+		$row = $wpdb->get_row( 'SHOW COLUMNS FROM `' . Lifecycle::table() . "` LIKE 'post_type'", ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- Verifying our own table.
+		return (string) $row['Type'];
+	}
+
+	public function test_an_upgrade_touches_only_the_site_it_runs_on(): void {
+		$first  = $this->sites[0];
+		$second = $this->sites[1];
+		foreach ( array( $first, $second ) as $id ) {
+			$this->on_site(
+				$id,
+				function (): void {
+					$this->downgrade_to_v01();
+				}
+			);
+		}
+
+		$this->on_site(
+			$second,
+			static function (): void {
+				Lifecycle::maybe_upgrade();
+			}
+		);
+
+		$this->assertSame( 'varchar(32)', $this->on_site( $second, fn() => $this->post_type_type() ) );
+		$this->assertSame( '2', $this->on_site( $second, static fn() => get_option( 'perfschema_db_version' ) ) );
+		$this->assertSame( 'varchar(20)', $this->on_site( $first, fn() => $this->post_type_type() ) );
+		$this->assertSame( '1', $this->on_site( $first, static fn() => get_option( 'perfschema_db_version' ) ) );
 	}
 }

@@ -118,6 +118,10 @@ Its options, table, event log and scheduled jobs are deleted. If you ticked "Kee
 
 == Changelog ==
 
+= 0.2.0 =
+* In development.
+* Upgrading from 0.1 widens the pages table's post_type column for taxonomy terms and marks the site stale, so Check now runs again before anything new is printed.
+
 = 0.1.0 =
 * In development.
 * Tools → Schema Markup: the status header, Check now with progress and Cancel, and the Pages tab with each page's findings.
