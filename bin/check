@@ -273,6 +273,7 @@ check_e2e() {
 		chown -R www-data:www-data /var/www/html/wp-content/mu-plugins /var/www/html/wp-content/uploads &&
 		runuser -u www-data -- env HOME=/tmp/perfcron-e2e WP_ARTIFACTS_PATH=/tmp/perfcron-e2e \
 			WP_BASE_URL=\"\$($WP_WWW option get home)\" PERFSCHEMA_WP_ROOT=/var/www/html PERFCRON_BROWSER_CHANNEL=chromium \
+			PERFSCHEMA_CONFLICTS_REQUIRED=${PERFSCHEMA_CONFLICTS_REQUIRED:-} \
 			node_modules/.bin/playwright test --reporter=list ${CI:+--retries=1} ${E2E_OPTIONS:-} $specs"
 	counts="$(grep -E '^ *[0-9]+ (passed|failed|flaky|skipped)' "$LOGS/playwright.log" | sed 's/^ *//; s/ (.*//' | paste -sd, - | sed 's/,/, /g' || true)"
 	e2e_ci_details
