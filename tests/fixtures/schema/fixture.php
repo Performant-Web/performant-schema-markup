@@ -153,6 +153,14 @@ function schemalab_products( int $author ): array {
 	set_post_thumbnail( $full, schemalab_image( $full, 1200, 800 ) );
 	if ( taxonomy_exists( 'product_brand' ) ) {
 		wp_set_object_terms( $full, 'Northwind', 'product_brand' );
+		// The brand must be visible to readers (SPEC §6.3), and the theme may not print the taxonomy.
+		wp_update_post(
+			array(
+				'ID'           => $full,
+				'post_content' => 'A short description for Fixture product with everything, made by Northwind.',
+				'post_excerpt' => 'Made by Northwind.',
+			)
+		);
 	}
 	return array( $none, $plain, $full );
 }

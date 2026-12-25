@@ -59,3 +59,75 @@ export function setLab( settings: LabSettings ): void {
 export function checkRequests(): OutboundRequest[] {
 	return outboundRequests().filter( ( request ) => request.url.includes( 'perfschema_check' ) );
 }
+
+// Helpers for the hardening specs (product, output, left-out, organization; SPEC §12). The check run
+// goes through WP-CLI, which runs it to the end in one call (F7), so a spec needs no cron polling.
+
+/** One JSON-LD block of a page: its parsed data (null when it isn't valid JSON) and whether it is ours. */
+export type LdBlock = { ours: boolean; raw: string; data: any };
+
+/** Every `application/ld+json` block of a page's HTML. */
+export function ldBlocks( html: string ): LdBlock[] {
+	return [ ...html.matchAll( /<script type="application\/ld\+json"([^>]*)>([\s\S]*?)<\/script>/g ) ].map( ( m ) => {
+		let data: any = null;
+		try {
+			data = JSON.parse( m[ 2 ] );
+		} catch {
+			data = null;
+		}
+		return { ours: /\bdata-perfschema\b/.test( m[ 1 ] ), raw: m[ 2 ], data };
+	} );
+}
+
+/** Every item of the blocks, flattened out of `@graph` lists and arrays, with the block it came from. */
+export function ldItems( blocks: LdBlock[] ): { ours: boolean; item: any }[] {
+	const items: { ours: boolean; item: any }[] = [];
+	const walk = ( ours: boolean, value: any ) => {
+		if ( Array.isArray( value ) ) {
+			value.forEach( ( v ) => walk( ours, v ) );
+		} else if ( value && typeof value === 'object' ) {
+			if ( value[ '@graph' ] ) {
+				walk( ours, value[ '@graph' ] );
+			} else if ( value[ '@type' ] ) {
+				items.push( { ours, item: value } );
+			} else {
+				Object.values( value ).forEach( ( v ) => walk( ours, v ) );
+			}
+		}
+	};
+	blocks.forEach( ( block ) => walk( block.ours, block.data ) );
+	return items;
+}
+
+/** Whether an item has the given type. */
+export function hasType( item: any, type: string ): boolean {
+	return ( [] as string[] ).concat( item?.[ '@type' ] ?? [] ).includes( type );
+}
+
+/** Forget every row, the run's state and our settings, so the next check is a first one. */
+export function forgetChecks(): void {
+	testsCli(
+		`wp eval 'Performant\\SchemaMarkup\\Pages::delete_not_in( array() ); delete_option( "perfschema_state" ); delete_option( "perfschema_settings" ); delete_option( "perfschema_organization" );'`
+	);
+}
+
+/** A full check run, to the end (wp performant-schema check). */
+export function checkAll(): string {
+	return testsCli( 'wp performant-schema check' );
+}
+
+/** Switch on, as the plan says (wp performant-schema enable). */
+export function switchOn(): string {
+	return testsCli( 'wp performant-schema enable' );
+}
+
+/** The plan as WP-CLI prints it: the table and the left-out lines. */
+export function planText(): string {
+	return testsCli( 'wp performant-schema plan' );
+}
+
+/** One checked page's row: status, items, findings and notes (wp performant-schema show). */
+export function shownPage( url: string ): { url: string; status: string; items: any[]; findings: any[]; notes: string[] } {
+	return JSON.parse( testsCli( `wp performant-schema show '${ url.replace( /'/g, '' ) }' --format=json` ) );
+}
+
