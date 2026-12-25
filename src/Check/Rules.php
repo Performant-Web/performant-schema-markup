@@ -15,7 +15,7 @@ final class Rules {
 	/**
 	 * The day Google's documentation was read (SPEC §16).
 	 */
-	public const DATE = '2026-12-19';
+	public const DATE = '2026-12-25';
 
 	/**
 	 * Kinds in the order of SPEC F1's table: slug => shown name and the types that count as the kind.
@@ -23,7 +23,7 @@ final class Rules {
 	public const KINDS = array(
 		'article'        => array(
 			'name'  => 'Article',
-			'types' => array( 'Article', 'NewsArticle', 'BlogPosting' ),
+			'types' => array( 'Article', 'NewsArticle', 'BlogPosting', 'TechArticle', 'ScholarlyArticle', 'Report' ),
 		),
 		'product'        => array(
 			'name'  => 'Product',

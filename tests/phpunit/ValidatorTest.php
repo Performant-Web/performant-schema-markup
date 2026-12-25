@@ -292,6 +292,52 @@ class ValidatorTest extends WP_UnitTestCase {
 		$this->assertSame( 200, strlen( $findings[0]['value'] ) );
 	}
 
+	/**
+	 * Page status and findings for an HTML page, as a post's own row (SPEC F11).
+	 *
+	 * @param string $html The page.
+	 * @return array<string, mixed>
+	 */
+	private function page_result( string $html ): array {
+		return Validator::page(
+			Extractor::extract( $html ),
+			array(
+				'object_id' => 5,
+				'today'     => self::TODAY,
+			)
+		);
+	}
+
+	public function test_tech_article_gets_the_article_warnings(): void {
+		$html   = (string) file_get_contents( __DIR__ . '/../fixtures/html/tech-article.html' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local fixture.
+		$result = $this->page_result( $html );
+		$this->assertSame( 'warning', $result['status'] );
+		$this->assertNotEmpty( $result['findings'] );
+		$this->assertSame( array_fill( 0, count( $result['findings'] ), 'warning' ), array_column( $result['findings'], 'level' ) );
+		$this->assertSame( array_fill( 0, count( $result['findings'] ), 'missing_recommended' ), array_column( $result['findings'], 'code' ) );
+	}
+
+	public function test_scholarly_article_and_article_on_a_post_is_one_duplicate(): void {
+		$html   = (string) file_get_contents( __DIR__ . '/../fixtures/html/scholarly-duplicate.html' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local fixture.
+		$result = $this->page_result( $html );
+		$dups   = array_values( array_filter( $result['findings'], static fn( array $f ): bool => 'duplicate' === $f['code'] ) );
+		$this->assertCount( 1, $dups );
+		$this->assertSame( 'error', $dups[0]['level'] );
+	}
+
+	public function test_types_still_not_checked_are_listed_and_give_unknown_alone(): void {
+		$types = array( 'Blog', 'CollectionPage', 'ItemList', 'AboutPage', 'ContactPage', 'Person', 'WPHeader', 'WPFooter', 'VideoObject', 'AudioObject' );
+		$html  = (string) file_get_contents( __DIR__ . '/../fixtures/html/not-checked-types.html' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local fixture.
+		$all   = $this->page_result( $html );
+		$this->assertSame( 'unknown', $all['status'] );
+		$this->assertSame( array(), array_diff( $types, $all['not_checked'] ) );
+		foreach ( $types as $type ) {
+			$alone = $this->page_result( '<html><head><script type="application/ld+json">{"@context":"https://schema.org","@type":"' . $type . '","name":"x"}</script></head><body></body></html>' );
+			$this->assertSame( 'unknown', $alone['status'], $type );
+			$this->assertContains( $type, $alone['not_checked'], $type );
+		}
+	}
+
 	public function test_item_of_no_kind(): void {
 		$item = array(
 			'kind' => '',

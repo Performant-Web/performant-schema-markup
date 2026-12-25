@@ -32,6 +32,32 @@ class RulesTest extends WP_UnitTestCase {
 		remove_filter( 'perfschema_type_map', $add );
 	}
 
+	public function test_article_subtypes_are_articles(): void {
+		$this->assertSame( 'article', Rules::kind_of( array( 'TechArticle' ) ) );
+		$this->assertSame( 'article', Rules::kind_of( array( 'ScholarlyArticle' ) ) );
+		$this->assertSame( 'article', Rules::kind_of( array( 'Report' ) ) );
+		$this->assertSame( 'article', Rules::kind_of( array( 'WebPage', 'Report' ) ) );
+	}
+
+	public function test_type_map_filter_gets_the_article_subtypes(): void {
+		$seen = array();
+		$read = static function ( array $map ) use ( &$seen ): array {
+			$seen = $map;
+			return $map;
+		};
+		add_filter( 'perfschema_type_map', $read );
+		Rules::kind_of( array( 'Report' ) );
+		remove_filter( 'perfschema_type_map', $read );
+		$this->assertSame( 'article', $seen['TechArticle'] ?? '' );
+		$this->assertSame( 'article', $seen['ScholarlyArticle'] ?? '' );
+		$this->assertSame( 'article', $seen['Report'] ?? '' );
+	}
+
+	public function test_rules_date_is_the_date_the_rules_were_last_changed(): void {
+		$this->assertMatchesRegularExpression( '/^\d{4}-\d{2}-\d{2}$/', Rules::DATE );
+		$this->assertGreaterThan( '2026-12-19', Rules::DATE );
+	}
+
 	public function test_every_rule_is_complete(): void {
 		$ids = array();
 		foreach ( Rules::all() as $rule ) {
