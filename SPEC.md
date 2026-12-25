@@ -7,7 +7,7 @@
 | Slug | `performant-schema-markup` (free on WordPress.org when checked 2026-12-06; recheck before submission) |
 | Status | draft |
 | Category | search-growth |
-| Last updated | 2026-12-19 |
+| Last updated | 2026-12-25 |
 | Minimum versions | WordPress 6.8, PHP 8.0 (factory `research/PRODUCTION_PROFILE.md`) |
 | Research | factory `research/performant-schema-markup.md` (figures of 2026-12-06), rechecked in §4 and §16 |
 | Taste and defaults | factory [`design-guidance.md`](https://github.com/Performant-Web/factory/blob/main/design-guidance.md) |
@@ -86,6 +86,22 @@ We do not compete on the number of types. A site with an SEO plugin already has 
 | *SureRank:* builder for custom JSON-LD | not doing | §7 |
 | *SureRank:* schema type suggestions from an AI service | not doing: no AI features | STANDARDS N5 |
 
+**Parity rows moved from later to v0.2** (the rows above keep their v0.1 wording; the row of the same name below is the v0.2 answer). Facts about other plugins are only those in the rows above.
+
+| Their feature (row above) | Ours in v0.2 | Where |
+| --- | --- | --- |
+| Breadcrumbs: "printing our own later" | **v0.2:** printed only where the page already shows a breadcrumb trail, and never where anything else prints one | F9 |
+| More than 35 schema types: LocalBusiness | **v0.2:** the organisation can be a Local business (type, price range, opening hours), printed or completed on the home page | F10 |
+| *Schema:* Report, ScholarlyArticle, TechArticle | **v0.2:** counted as Articles and checked by the Article rules. Blog, CollectionPage, ItemList, AboutPage, ContactPage, Person, WPHeader, WPFooter and video and audio objects stay "Not checked" (open question 9) | F11, §15 |
+| Archive page listing | **v0.2:** category, tag and other public term archives can be added to the check (off until the owner turns it on); we print nothing on them | F12 |
+| Full AMP compatibility | later: nothing is known from the pages read about how an AMP page is served (open question 6) | §15 |
+| Migration from other schema plugins | not written: it reads and moves other plugins' data (Decisions for Mike in the PR) | — |
+| Compatibility with rating, forum, job-board and event plugins | later: needs each plugin's documented filter read first (open question 7) | §15 |
+| Comments | later (open question 10) | §15 |
+| Extensions on its page: WPML, Polylang, event, recipe, course, real estate, job posting, Q&A, FAQ | later (open questions 7 and 8); FAQ never (§7) | §15 |
+| *SureRank:* per-page Schema tab | not written: it stores post data and changes uninstall (Decisions for Mike in the PR) | — |
+| *(new, Mike 2026-12-24)* Social preview cards: the title, text and image a shared link shows | **v0.2:** Open Graph and the matching card tags, printed only for the tags nothing else prints | F8 |
+
 ## 5. Search keywords
 
 | Field | Value |
@@ -108,6 +124,7 @@ On top of STANDARDS §1. Checked against §4: rule 3 is stricter than the plugin
 6. **Add anything to a page before the owner switches it on, or anything visible ever.** Until Switch on, the plugin prints nothing (the check's own requests get one HTML comment, F1). After it, the plugin prints JSON-LD only: no visible markup, no script that runs, no style.
 7. **Do unbounded work** (STANDARDS N8). A check run goes through the job runner, in batches, one request a second; a single check is one page and one request. The table and the log have row caps (§9).
 8. **Call something fine that it couldn't read.** A block that isn't valid JSON is an error. A type we have no rules for is listed as "Not checked", never counted as "No problems found". The screen shows the date of the rules.
+9. **(v0.2) Print a social card tag that something else prints, or print one that isn't true of the page.** The card tags of F8 are `<meta>` elements in the page head: not visible, no script, no style, so rule 6's "JSON-LD only" is widened for them and for nothing else. Each tag is printed only when the latest check found no other source printing that tag on the sample page, and its text, address or image only when the page shows it (rule 3). A test greps the build for any other output. Rules 1, 2, 3, 5, 6 and 7 apply to every v0.2 feature as they do to v0.1.
 
 ## 7. Scope
 
@@ -133,6 +150,24 @@ The plugin does the whole job for one site: it shows what is wrong with the stru
 - **Checking image sizes.** It would mean downloading every image.
 - **Removing or rewriting another source's markup** (Must never 2). The fix for a duplicate between two other sources is shown as words: which two, and where to switch one off.
 - **Search Console data.** The check works from Google's published requirements, on the site.
+
+### v0.2: the second version
+
+Written from every **later** line above, on 2026-12-25 (the issue's Decisions: Mike, 2026-12-25, and for social cards 2026-12-24). It stays free, sends nothing off the site, adds no dependency and stores no new personal data. v0.1 text above is unchanged. Everything in this block is marked **v0.2**.
+
+| Capability | In v0.2 | Flow |
+| --- | --- | --- |
+| Social preview cards: Open Graph and the matching card tags for the front page, single posts of post types with an article type, and single products | **v0.2**, only the tags nothing else prints, only what the page shows | F8 |
+| A breadcrumb trail of our own | **v0.2**, only on pages that already show a trail, and only where nothing else prints one | F9 |
+| Local business: type, price range, opening hours | **v0.2**, from the organisation details | F10 |
+| More article types checked | **v0.2** | F11 |
+| Archive pages in the check | **v0.2**, off until switched on | F12 |
+
+**Not in v0.2, and why** (Open questions in §15 unless noted):
+- **Importers from other schema plugins** and **per-post overrides** (a per-page Schema tab): each reads or stores data outside our options and touches uninstall; Mike decides (PR description).
+- **AMP, WPML and Polylang, rating, forum, job-board and event plugins, comments, and the types Event, Recipe, Video, JobPosting, HowTo, Course, Review, Person:** each needs facts this file does not hold (a plugin's documented hook, Google's requirements for the type). Questions 6 to 10.
+- **Opening coordinates (`geo`)** of a Local business: not shown on a page, so Must never 3 would forbid it (question 11).
+- **Everything in "Not doing (v1)"** above stays out, FAQ markup included.
 
 ## 8. User flows and acceptance criteria
 
@@ -404,9 +439,129 @@ WP-CLI (a person at the shell counts as the owner):
 - [ ] Given `wp performant-schema list --status=error --format=csv` after the lab's check run, then the output has a header and one line per `error` row, and the exit code is 0; given `--status=bogus`, then exit code 2.
 - [ ] Given `wp performant-schema enable` on a site where no check run has finished, then exit code 1 and `enabled` stays 0.
 
+### v0.2 flows (F8 to F12)
+
+**v0.2 build order** (the same rule as v0.1: the checker before the printer; none of these waits for a release). Milestone 4: F11, F12, and the reading half of F8 and F9 (`Check\Cards`, `Check\Trail`, the card and trail findings), which print nothing. Milestone 5: F10, the printing half of F8, then F9. Open questions 6 to 13 touch no milestone.
+
+**Words added in v0.2.** Two kinds join the table of kinds, each with its own switch and plan line like the three of F4: `social` (Social cards, F8) and `breadcrumb` (Breadcrumb trail, F9; the item kind `breadcrumb` of v0.1 stays as it is, and "we add it" is now yes). The Settings tab and `wp performant-schema plan` list five kinds. A *card tag* is one of: `og:title`, `og:type`, `og:url`, `og:site_name`, `og:description`, `og:image`, `twitter:card`, `twitter:title`, `twitter:description`, `twitter:image`. The *shown properties* gain: for `social`, `og:title`, `og:description`, `og:image` and their `twitter:` twins; for `breadcrumb`, each crumb's name; for `local_business`, `priceRange` and `openingHoursSpecification`. Everything else in F4 (plan lines, checked before printed, left-out list, Switch on, "Stop adding ours") applies to the two new kinds as written, with the differences below.
+
+**F8 Social preview cards (v0.2).** Code: `Output\SocialCards` (prints the tags), `Check\Cards` (card findings), `Check\Extractor` (reads the tags), `Plan`. When a link to a page is shared, the title, text and image shown come from these tags. We print a tag only where nothing else prints it.
+
+*Reading.* `Extractor` also returns the page's *tags*: every `<meta>` element in the HTML whose `property` starts with `og:` or whose `name` starts with `twitter:`, as name, `content`, and `ours` when the element has the attribute `data-perfschema`. At most 40 tags a page; more adds the note `partial`. The tags carry no source other than ours or not ours, so F8 never names a plugin.
+
+*Findings* (`Cards`, dated like the rules; open question 12 says what is checked until the documentation is read), in the F2 table's form:
+
+| Code | Level | When | Message | Fix shown |
+| --- | --- | --- | --- | --- |
+| `card_missing` | warning | the page is a tracked page and `og:title`, `og:description`, `og:image` or `og:url` has no tag, or an empty `content` | "Shared links to this page may show no {tags}." | "Add it in your SEO plugin or theme." Ours: nothing to fix here, it is printed once the kind is switched on |
+| `card_duplicate` | error | a tag name appears more than once on the page | "{tag} is printed {n} times on this page." | one of them is ours: "Stop adding ours" (switches `social` off). Otherwise "Switch one of them off in its own settings." |
+| `card_invalid` | error | `og:url` or `og:image` is not an absolute `http` or `https` address | "{tag} must be a full web address." | "Fix it where it is printed." |
+| `not_shown_ours` | error | a shown tag of ours (F2's code, reused) whose text or image is not found by `Visible` | as F2 | "Leave it out" adds the tag to the left-out list of `social` |
+
+They count toward the page's status like any finding (F2's table), so a page with no structured data and no card tags is `warning`, no longer `none`. Releasing this sets the stale-site flag (§14).
+
+*The plan for `social`*, from the sample pages and their tags, first matching line (rows of F4 apply with these changes): `failed` as F4 row 3 (a sample page `failed`); `leave` when, on every sample page, every card tag we could print is already printed by another source (nothing to add); `complete` when another source prints some of them, with the line "Printed by your theme or another plugin. We add only what it lacks: {tags}."; `print` when none is printed by another source. The tags we print on a request are the ones the plan found absent on its sample page (the home page for the front page; the sample page of the post type for single posts; the product sample page for products), stored as one number per group (a bit per card tag) in `perfschema_settings`; a tag found there from another source is never in the number. A request wants `social` on the front page (first page), on a single post of a post type with an article type (not pending), and on a single product; anywhere else none.
+
+*What `SocialCards` prints*, at `wp_head` priority 99, one `<meta property|name=… content=… data-perfschema>` element per tag in the number, `content` escaped with `esc_attr`, and nothing when the kind is off or not ready (F4):
+
+| Tag | Value |
+| --- | --- |
+| `og:title`, `twitter:title` | the post title without tags (the site title on the front page); a shown tag |
+| `og:description`, `twitter:description` | the post's own excerpt (`post_excerpt`, never generated text), at most 200 characters; the site tagline on the front page; a shown tag; no tag when empty |
+| `og:image`, `twitter:image` | the featured image's full-size address; the front page has none; a shown tag; no tag when there is no image |
+| `og:url` | the permalink (the home URL on the front page) |
+| `og:type` | `article` on a post, `website` on the front page, `product` on a product |
+| `og:site_name` | the site title |
+| `twitter:card` | `summary_large_image` when an image tag is printed, otherwise `summary` |
+
+A tag whose value is empty is not printed. The marker's `printed` lists `social` when any tag was printed.
+
+*States.* Empty (no tag found on any sample page and the kind off): the plan line reads "Not on your site yet. We'll add it." Error: a `failed` sample page keeps the kind as it was (F4 row 3). Permission: the same as every v0.2 route, `manage_options`; a subscriber and a visitor get 403 and 401, and the tags are public only after Switch on.
+
+- [ ] Given a switched-on site with no source printing card tags and a post with a title, an excerpt and a featured image that the page shows, then the post's head has each tag of the table once, each with `data-perfschema`, no other `<meta>` of ours, and the check of that page has no `card_missing` and no `card_duplicate`.
+- [ ] Given the lab's theme stub printing `og:title` and `og:image` on posts, when a check run finishes, then the plan for `social` is `complete` naming `og:description`, `og:url`, `og:type`, `og:site_name` and the `twitter:` tags, and no post carries `og:title` or `og:image` of ours.
+- [ ] Given the stub is then changed to print every tag, when a check run finishes, then the plan is `leave` and the kind is switched off with the F4 status line.
+- [ ] Given a post whose excerpt is not in the page's text (the lab theme hides it), then the left-out list for `social` is exactly `og:description` and `twitter:description`, and no description tag of ours is printed.
+- [ ] Given a post with no featured image, then no image tag and `twitter:card` is `summary`.
+- [ ] Given a page where another source prints `og:title` twice, then one `card_duplicate` error and status `error`; given the same page with one of ours, then its fix is "Stop adding ours".
+- [ ] Given a page whose `og:image` is `/a.jpg`, then `card_invalid` for `og:image`.
+- [ ] Given a post title with `"><script>`, then the printed element is well-formed and the `content` is the title without tags, escaped.
+- [ ] Given the plugin is not switched on, or `social` is off, then no `<meta>` of ours is on any page, with each stub active in turn.
+- [ ] Given an archive, a search page and a page (post type with no article type), then no tag of ours and 0 queries of ours.
+
+**F9 Breadcrumb trail (v0.2).** Code: `Check\Trail` (finds the trail a page shows), `Output\Builder`, `Output\Printer`, `Output\GraphAdapter`, `Plan`. Google's breadcrumb rules are already in F2. Printing a trail marks up what the page shows (Must never 3), so we print one only where the page shows one.
+
+*Reading a visible trail.* `Trail` reads the first element of the body whose `aria-label` is `breadcrumb` or `breadcrumbs` (any case) or whose `class` has a word that starts with `breadcrumb`, with the HTML API, and returns the texts of its links and of its last text, in order. A trail has two names or more; with fewer, the page shows no trail. The names are used for the match only and are not stored: the row's `detail` keeps `trail_shown` and `trail_match` (below).
+
+*What `Builder` makes* for a single post or page: a `BreadcrumbList` with `@id` `<permalink>#/perfschema/breadcrumb`, the home page first (name "Home" or the site title, whichever the sample page's trail shows, kept as `home_label`; `item` the home URL), then for a post the first category by lowest term ID (when the post type has `category` and the post has one), for a page its ancestors, then the title (no `item`). Positions run from 1.
+
+*The plan for `breadcrumb`*, per post type, from that post type's sample page (the sample pages of F4 plus the most recently modified published `page`): `na` with "No breadcrumb is shown on your {post type}. Show one first." when the page shows no trail; `na` with "The breadcrumb on your {post type} doesn't start with \"Home\" or your site's name." when the first name is neither; `leave` with F4's line when any item of kind `breadcrumb` on the sample page has a source other than ours (a known source counts as well: we never merge trails); `failed` as F4 row 3; otherwise `print` ("Not on your site yet. We'll add it."). A post type is ready when its plan is `print`; the left-out list for `breadcrumb` holds `trail` when our trail's every name is not found among the trail's names on the sample page (`trail_match`), and then nothing is printed for that post type.
+
+*Printing.* A request wants `breadcrumb` on a single post or page of a ready post type. Where a graph filter fired and the graph holds no `breadcrumb` item, `GraphAdapter` adds ours; otherwise `Printer` puts it in our block. Another source's trail is never touched, so the plan being `leave` means we print nothing.
+
+*New finding* `breadcrumb_twice`, warning, when a page that is not a sample page has an item of ours of kind `breadcrumb` and another item of that kind from another source: "This page has two breadcrumb trails: ours and {source}'s." Fix: "Stop adding ours" (switches `breadcrumb` off). Several trails from other sources stay allowed (F2).
+
+*States.* Empty: no sample page shows a trail, so the plan is `na` and the switch is disabled with the line. Error: a trail whose names don't match leaves the post type unprinted and says why. Permission as F8.
+
+- [ ] Given a lab theme that shows a trail "Home › Notes › Post title" and a post in the category "Notes", when a check run finishes and the kind is on, then the post carries one BreadcrumbList of ours with three ListItems in that order, and its check has no `breadcrumb` finding.
+- [ ] Given a theme showing no trail, then the plan is `na` with "No breadcrumb is shown on your post. Show one first." and the switch can't be turned on.
+- [ ] Given a theme that prints its own BreadcrumbList, then the plan is `leave` and no post has a trail of ours; given a post that also carries a trail from a block of another source after a run, then that post's row has `breadcrumb_twice`.
+- [ ] Given a trail whose first name is "Start", then the plan is `na` with the "doesn't start with" line.
+- [ ] Given the Yoast stub with a graph holding no breadcrumb, then our trail is in its graph, and no block with `data-perfschema` exists.
+- [ ] Given a page type that has no `category`, then the trail is Home then the title, and is printed only when the trail shown has those two names.
+- [ ] Given the plugin is not switched on, then no breadcrumb of ours on any page.
+
+**F10 Business details (v0.2).** Code: `Settings`, `OrganizationForm`, `Output\Builder`, the Settings tab. Extends F6 with three optional fields; empty means v0.1's Organization.
+
+| Field | Rule |
+| --- | --- |
+| Business type | none, Local business, Store or Restaurant (the types counted as `local_business`, the table of kinds in §8). Chosen: refused unless an address is filled in ("A local business needs an address."), the one thing Google's local business page requires besides the name |
+| Price range | text, at most 99 characters (F2 warns at 100) |
+| Opening hours | up to 14 rows of days (one or more of the seven), an opening time and a closing time in 24-hour `HH:MM`; a closing time earlier than the opening time means it closes after midnight; equal times are refused with "Closing is the same as opening." |
+
+*Printing.* With a type chosen, our home-page item has that `@type` instead of `Organization` and the same `@id`, plus `priceRange` and `openingHoursSpecification` (a list of `OpeningHoursSpecification` with `dayOfWeek`, `opens`, `closes`). The plan still treats the home page's `local_business` as the organisation (F4). Where another source prints the item, `Merger` adds the properties it lacks and never changes `@type` (Must never 2). `priceRange` is shown when the page's text holds it; opening hours are shown when the text holds every row's opening time written as `H:MM` or `HH:MM` (a 12-hour form is open question 11), and a row that is not shown goes on the left-out list as `openingHoursSpecification`, held like any new organisation value (F4). Our rules for a Local business (F2) apply to it as to any.
+
+*States.* Empty: no type, behaves as v0.1. Error: the refusals above, with the field named, and the details unchanged. Permission: `manage_options`. Stored in `perfschema_organization`, so uninstall is unchanged.
+
+- [ ] Given type Restaurant, an address, hours "Mon to Fri 09:00–17:00", and a home page that shows the address and "9:00", then the home page has one item of type `Restaurant` of ours, with the hours, and its check has no `duplicate`.
+- [ ] Given a type and no address, then the save is refused with "A local business needs an address." and nothing is stored.
+- [ ] Given a closing time equal to the opening time, then the save is refused naming the row; given 22:00 to 02:00, then it is accepted.
+- [ ] Given hours that the home page doesn't show, then `openingHoursSpecification` is on the left-out list and absent from the item.
+- [ ] Given the Yoast stub printing a LocalBusiness with `name` and `address`, then ours adds `openingHoursSpecification` and `priceRange` into it and its `@type` is unchanged.
+- [ ] Given no type, then the home page's Organization is exactly as v0.1 prints it.
+
+**F11 More article types checked (v0.2).** Code: `Check\Rules`. `TechArticle`, `ScholarlyArticle` and `Report` count as types of kind `article` (they join the `article` row of the table of kinds, through the same map `perfschema_type_map` exposes; open question 13), so the Article rules of F2 and the duplicate rule apply to them, and they stop being listed as "Not checked". We do not print them; the article types the owner can choose (F5) are unchanged. *States:* nothing to configure; a page with such an item and no problem is `ok`. Releasing it changes `Rules::DATE` (§14).
+
+- [ ] Given a page with a `TechArticle` with `headline` and nothing else, then the findings are the Article warnings of F2 and the status is `warning`, not `unknown`.
+- [ ] Given a page with a `ScholarlyArticle` and a Yoast Article, then one `duplicate` error.
+- [ ] Given `Blog`, `CollectionPage`, `ItemList`, `AboutPage`, `ContactPage`, `Person`, `WPHeader`, `WPFooter` or a video object, then "Not checked" as in v0.1.
+
+**F12 Archive pages in the check (v0.2).** Code: `Pages`, `Jobs\CheckJob`, `Check\Runner`, the Pages tab filter. A setting "Also check category, tag and other archive pages" (`check_archives`, default off, on the Settings tab and `POST /settings`). Off, the check is exactly v0.1's, so no v0.1 criterion changes.
+
+*On.* The inventory adds term archives after the posts: terms of public, `publicly_queryable` taxonomies that have at least one published post without a password, most posts first (ties on the lower term ID), first page only, at most 50 (filter `perfschema_max_archives`, 0 or more), and they come out of the same 500 cap only after every post. `total` counts them. Their rows have `object_type` `term`, `object_id` the term ID, and the taxonomy in the column that holds the post type. A single check accepts a term archive's address when the rewrite rules resolve it to such a term. Saving or deleting a term, or a post's change of terms, sets `stale` on the row. We print nothing on archives (F5's last row), so F2's findings are all that archive pages get; `missing_item` is never raised for one.
+
+*States.* Empty: no eligible term, so no archive row, and the Pages tab filter "Archives" shows "No archive pages to check." Error: as any page (`failed`). Permission: `manage_options`. Turning the setting off deletes the archive rows at the next finished run (F3's rule for rows not in the inventory).
+
+- [ ] Given the setting off, then the criteria of F3 hold unchanged and no archive row exists.
+- [ ] Given the setting on and the lab's category "Notes" with two posts, then it has a row, requested once at the site's own host, and `total` includes it.
+- [ ] Given a category with only a draft, a private tag and a password-protected post's tag, then no row.
+- [ ] Given 60 eligible terms, then 50 rows; given `perfschema_max_archives` filtered to 0, none.
+- [ ] Given the cap filtered to 5 and the setting on, then the 5 are posts and sample pages, and no archive is checked.
+- [ ] Given "Check a page" with the category's address, then its row is stored with the term's link, not the typed address; given a post's tag archive with `?paged=2`, then it is refused with "That address isn't a published page of this site."
+- [ ] Given a term deleted, then its row is gone.
+
 ## 9. Design
 
 - **Components** (21, one job each; CORE excluded): `Lifecycle` (activation, migrations, uninstall, multisite), `Settings` (our options and the organisation form's rules; the field rules sit in `src/OrganizationForm.php` to keep each file short), `Output\Builder` (makes our items for a request or a given post), `Output\Merger` (adds missing properties to another item), `Output\GraphAdapter` (the Yoast SEO and Rank Math filters), `Output\WooAdapter` (the WooCommerce filter), `Output\Printer` (our own block and the check marker), `Check\Fetcher` (the request to our own page), `Check\Extractor` (items, text, image addresses, marker, notes from HTML), `Check\Rules` (the dated rules and fix sentences), `Check\Validator` (items to findings, duplicates included), `Check\Visible` (is a value shown on the page), `Check\Runner` (one page from request to stored row), `Pages` (the table, the inventory, the cap, staleness hooks), `Plan` (the plan, the left-out list, Switch on), `Jobs\CheckJob` (the check run on CORE C5), `Admin\Screen` (the two tabs), `Rest` (the routes), `Status` (header; Site Health and diagnostics through `Diagnostics`), `Diagnostics` (the Copy diagnostics text and the Site Health section, from stored state only; its own file to keep `Status` short), `Cli`.
+- **Components added in v0.2** (3, one job each, so 24 in all; the 21 above are unchanged): `Output\SocialCards` (prints the card tags, F8), `Check\Cards` (the card findings, F8), `Check\Trail` (the breadcrumb trail a page shows, F9). The other v0.2 work extends existing components: `Check\Extractor` (tags), `Check\Rules` (article types), `Output\Builder`, `Output\Printer` and `Output\GraphAdapter` (the trail), `OrganizationForm` (business details), `Pages`, `Jobs\CheckJob` and `Check\Runner` (archives), `Plan` (two kinds). No new dependency; no new CORE component.
+- **Data added in v0.2.** Nothing is stored outside what v0.1 stores, so the uninstall list is unchanged.
+
+| Stored data | Where | Default |
+| --- | --- | --- |
+| switches and ready marks of `social` and `breadcrumb`; the card tags to print, one number per group (front page, each post type with an article type, product); post types whose trail is ready and `home_label`; `check_archives` | `perfschema_settings` | off; none; off |
+| business type, price range, opening hours | `perfschema_organization` | none |
+| plan, `shown`, `trail_shown` and `trail_match` per row | `perfschema_state` and the row's `detail` | empty |
+| rows of term archives | the table, `object_type` `term`; `post_type` widened to VARCHAR(32) for a taxonomy | none |
 - **CORE:** C1, C2, C3, C4, C5, C6, C8, C12. C7 is not used: the only requests are to the site itself and are summarised, not logged one by one (F1). How CORE reaches this repo is settled when the repo is created. C5 (the job runner) is built in this repo as `src/Jobs.php`, and C6 (the event log) as `src/EventLog.php`; neither counts among the 21.
 - **No dependency.** JSON-LD is read with `json_decode` and written with `wp_json_encode`; HTML is read with WordPress's own HTML API (`WP_HTML_Tag_Processor`) for elements and attributes, and with `wp_strip_all_tags` for text.
 - **Data.**
@@ -425,6 +580,8 @@ WP-CLI (a person at the shell counts as the owner):
 | Keep data on uninstall | option `perfschema_keep_data` (autoload off) | off | yes |
 
 Table `{prefix}perfschema_pages`: `id` BIGINT UNSIGNED, primary key; `url_hash` CHAR(32), unique (MD5 of the address); `url` TEXT; `object_type` VARCHAR(10) (`home` or `post`); `object_id` BIGINT UNSIGNED (0 for the home page shown as latest posts); `post_type` VARCHAR(20) (empty for the home row); `status` VARCHAR(10) (the six slugs of F2); `severity` TINYINT (`failed` 5, `error` 4, `warning` 3, `unknown` 2, `none` 1, `ok` 0); `errors`, `warnings` SMALLINT UNSIGNED; `kinds` VARCHAR(100) (the kind slugs found, in the order of the kinds table, comma-separated); `detail` MEDIUMTEXT (JSON, 32 KB at most: per item its types, `@id`, source and top-level property names; the findings; the notes; the marker; for `failed`, the reason; and, on a sample page, `shown`: for each kind it is a sample page of, each shown property of the item `Builder` would make for it, as `shown`, `not_shown` or `no_value`); `modified` DATETIME (UTC, the post's); `checked` DATETIME (UTC); `stale` TINYINT(1). Indexes: unique `url_hash`; (`object_type`, `object_id`) for the save and delete hooks; (`severity`, `modified`) for the default order; (`status`, `severity`, `modified`) and (`post_type`, `severity`, `modified`) for the two filters. `detail` holds property names, not values, except a wrong value quoted in an `invalid_value` or `weak_value` finding and an unparsable block's start, each cut to 200 characters.
+
+- **REST in v0.2:** no new route. `POST /settings` also takes the switches `social` and `breadcrumb`, `check_archives`, and their "Leave it out", "Add it again", "Stop adding ours" actions; `POST /organization` takes the business fields of F10 (400 with the field, as F6). `POST /check/page` also accepts a term archive's address (F12). `GET /pages` accepts `object_type=term`. New filter: `perfschema_max_archives( int )`. The filters `perfschema_article` and `perfschema_organization` gain no change; `perfschema_social_tags( array $tags, string $group )` and `perfschema_breadcrumb( array $item, WP_Post $post )` receive only our own output, as the others do.
 
 - **REST**, under `performant-schema/v1`. Every route needs `manage_options` and the REST nonce; errors use CORE C4's shape. The tabs are rendered by the server; routes are for actions and progress.
 
@@ -457,6 +614,8 @@ Table `{prefix}perfschema_pages`: `id` BIGINT UNSIGNED, primary key; `url_hash` 
 | `src/Rest.php` | F3, F4, F6, F7 | administrator, subscriber and logged-out (refused) |
 | `src/Cli.php` | F7 | shell user |
 | `src/Lifecycle.php` | §14 | administrator, network administrator |
+| `src/Output/SocialCards.php`, `src/Check/Cards.php` (v0.2) | F8, F4 | logged-out visitor (print); administrator (findings) |
+| `src/Check/Trail.php` (v0.2) | F9, F4 | administrator |
 
 ## 10. Performance budget
 
@@ -472,6 +631,11 @@ Table `{prefix}perfschema_pages`: `id` BIGINT UNSIGNED, primary key; `url_hash` 
 | A check run | 20 pages or 20 seconds a batch; one request a second; 6 queries of ours or fewer per page, the sample pages' extra work for the plan apart; idle cost nothing (no recurring job exists) | job runner test; large fixture nightly with the cap filtered to 2,000 |
 | Our screen | 10 queries of ours or fewer; under 300 ms on 500 rows (nightly) | product fixture with 500 rows |
 | Autoloaded options | `perfschema_settings` and `perfschema_db_version` together under 1,500 bytes with 20 post types and every left-out list full | autoload test (STANDARDS §4.3) |
+| **v0.2** A front page, post or product that wants `social`, switched on | +2 queries of ours or fewer (the featured image and the excerpt, when not already loaded); 1 KB of `<meta>` or less; no script, no style | a test in the schema lab |
+| **v0.2** A post or page that wants `breadcrumb`, switched on | +1 query of ours or fewer (the first category, when not already loaded); one item of 1 KB or less inside the existing block or graph | the same |
+| **v0.2** A token request | the budgets above, plus the marker's `printed` entries; the comment stays 2 KB or less with 40 tags counted by name only | the same |
+| **v0.2** A check run with `check_archives` on | at most 50 extra pages; the same 20 pages or 20 seconds a batch and one request a second; 6 queries of ours or fewer per page; nothing recurring | job runner test |
+| **v0.2** Autoloaded options | `perfschema_settings` and `perfschema_db_version` together under 2,000 bytes with 20 post types, every left-out list full and every card number set (v0.1's 1,500 bytes stands for a site that does none of v0.2) | autoload test |
 
 ## 11. Compatibility
 
@@ -514,6 +678,15 @@ WooCommerce is real in every run (it is in the small fixture). The real Yoast SE
 | F6 | PHPUnit `SettingsTest`; Playwright `organization.spec` | every F6 criterion |
 | F7 | Playwright `screen.spec`, `permissions.spec`, `a11y.spec`; PHPUnit `StatusTest`, `CliTest` | the status-header table; 401, 403 and 409 answers; exit codes; axe-core clean |
 | §14 | upgrade and uninstall suites (CORE C12, C14) | the leftover scan is empty after uninstall: no options, transient, table or log rows |
+| F8 (v0.2) | PHPUnit `SocialCardsTest`, `CardsTest`, `ExtractorTest`; Playwright `social-cards.spec` | every F8 criterion; the build prints no `<meta>` outside `data-perfschema`; a title with markup is escaped |
+| F9 (v0.2) | PHPUnit `TrailTest`, `BuilderTest`, `GraphAdapterTest`; Playwright `breadcrumb.spec` | every F9 criterion; no page has a trail of ours beside another source's on a sample page |
+| F10 (v0.2) | PHPUnit `SettingsTest`, `BuilderTest`, `MergerTest`; Playwright `organization.spec` | every F10 criterion; `@type` of another source's item unchanged |
+| F11 (v0.2) | PHPUnit `RulesTest`, `ValidatorTest` | every F11 criterion, from fixture pages |
+| F12 (v0.2) | PHPUnit `PagesTest`, `RunnerTest`; Playwright `check-run.spec` | every F12 criterion; with the setting off, F3's criteria unchanged |
+| v0.2, Must never 1, 2, 3, 9 | `no-duplicates.spec`, `left-out.spec`, `frontend-output.spec` extended with the two kinds | with each stub and none: no sample page has a second item or card tag where one is ours; no shown tag or crumb of ours is absent from the page; before Switch on nothing of ours; after, only JSON-LD, `data-perfschema` `<meta>` and the marker |
+| v0.2, Must never 4 | `StringsTest` | the grep also covers the card and trail strings |
+| v0.2, §10 | perf harness; `frontend-zero.spec` | every **v0.2** row of §10; the front-end zero rows with no kind of v0.2 on |
+| v0.2, upgrade | upgrade suite | from v0.1 data: settings kept, `post_type` widened, no kind of v0.2 on or ready, stale-site flag set |
 
 Edge cases to test, each with its expected result: a block that is valid JSON but a string or a number (ignored, no finding); an item with `@type` given as a list of `Article` and `NewsArticle` (one item of kind `article`, no `duplicate`); two items with the same `@id` (read as one); an `@graph` nested inside an object that also has properties (only the `@graph` list is read); a static front page (one row, `object_type` `home`, `object_id` the page; the page gets no second row); a paginated front page (page 2 wants no kind); a post title with quotes, an ampersand and an emoji (`headline` round-trips through JSON; `Visible` finds it); a site title that appears only in the `<title>` (the organisation `name` counts as shown); a phone number written "+1 (416) 555-0100" on the page and "416-555-0100" in the form (shown); a featured image shown only as `image-300x200.jpg` (shown); a post with a password (no row, no output); a product page with WooCommerce and the Rank Math stub both printing a Product (a `duplicate` between two other sources, with the words-only fix); a page of 3 MB (`partial`); 51 items (the first 50 kept, `partial`); a check run with the job runner on Action Scheduler and on plain WP-Cron; a loopback that the host blocks (the run still moves through the screen's progress poll; every row `failed`, the header amber, the fix names Site Health); WP-Cron disabled and the screen closed (after 5 minutes the progress line says the check isn't moving; Cancel ends the run and a new one can start); a featured image uploaded at 3,000 pixels so its full-size address ends `-scaled.jpg`, with the theme showing `-1024x768.jpg` (shown); `geo.latitude` given as the string "43.65000" (5 places, no finding) and as the number 43.65 (`weak_value`); a price "19,00" (`invalid_value`); `datePublished` "2026-W50" (`invalid_value`).
 
@@ -523,12 +696,14 @@ Edge cases to test, each with its expected result: a block that is valid JSON bu
 - Nothing is sent to us or to anyone. No account, no card, no email address asked for.
 - **What becomes public:** the organisation details the owner enters are printed in the home page's markup, and only those that the page already shows (Must never 3). Author names are printed only where the page shows them.
 - **Personal data stored:** the organisation details, which are the owner's own business contact details; no data about visitors or users. The table holds addresses of public pages, property names and messages, not the values found on pages (§9). Nothing is tied to a WordPress user, so no exporter or eraser is registered. Event-log lines carry counts, post IDs and error codes only: no addresses, no values from pages.
+- **v0.2:** no new request, no new connection and no new personal data. The card tags and the trail are made from public page data and the shown properties only; business details are the owner's business hours, price range and type, stored with the organisation details. Archive pages are the site's own addresses. "External services" in the readme stays "None".
 - **Security beyond STANDARDS §3:** every route needs the capability and the nonce; there is no public route. The check fetches only addresses the inventory built or that resolve to a published post of this site, so it can't be pointed at another host. The token is random, short-lived and compared with `hash_equals`; the marker it unlocks holds only source names, kind slugs and property names. Fetched HTML is treated as text: nothing from it is executed, and anything from it shown on our screen is escaped. Our own block is encoded so that it can't close its script element (F5).
 
 ## 14. Install, upgrade, deactivate, uninstall
 
 - **Activate:** creates and verifies the table, sets `perfschema_db_version`. Makes no request and shows no notice. On a first install it stores the site title as the organisation name (held, F4) and prints nothing on any page (`enabled` is 0). On every activation, reactivation and reinstall after "Keep data", no kind is ready and every post type with an article type is pending (F4, "Checked before printed"), and the stale-site flag is set: nothing of ours is printed until a check run finishes, because the plugin can't know what changed while it was off. Then output resumes as the kept settings say (`enabled`, the kind switches, the article types, the left-out lists) with no new Switch on press. Where the run state (the plan) was removed, the Settings tab shows "Check again to see the plan." in place of the plan lines until then.
 - **Upgrade:** versioned, idempotent migrations keyed on `perfschema_db_version` (CORE C12); v0.1 is the first version. A release that changes `rules.php` changes `Rules::DATE` and sets the stale-site flag, so the owner is asked to check again.
+- **Upgrade to v0.2 (a migration, CORE C12):** widens the table's `post_type` column to VARCHAR(32), adds the new keys to `perfschema_settings` with the defaults of §9 (no kind of v0.2 switched on or ready, `check_archives` off), changes `Rules::DATE` and sets the stale-site flag, so nothing new is printed until the owner checks again and switches the new kinds on. Page statuses can change on the next run, since card findings count (F8). Downgrading keeps the data; uninstall is unchanged.
 - **Deactivate:** stops a running check and deletes the token. Our output stops with the plugin, including what we added to another plugin's items; nothing of ours stays in their data. Settings, organisation details and results are kept.
 - **Uninstall:** deletes every option, the transient, the table, the event log and the scheduled jobs. With "Keep data" ticked, the settings, the organisation details, the schema version, the table and the event log stay; the run state, the token, the jobs and the "Keep data" option itself are removed.
 - **Multisite:** as §11; uninstall walks the sites 100 at a time.
@@ -540,6 +715,14 @@ Edge cases to test, each with its expected result: a block that is valid JSON bu
 3. **WooCommerce's brand.** The post read says Brands is part of WooCommerce core and on for every store from 9.6; the taxonomy name `product_brand` appears only in a reader's comment on it, and where the brand is shown on the product page is not stated. To confirm from WooCommerce's code: the taxonomy name, and that the brand name is shown on the single product page by default. If either fails, `brand` is not added in v0.1 and the Product kind is checked only. *The developer, in the `WooAdapter` issue (milestone 2).* **Answer (WooCommerce 11.4.1, read 2026-12-23):** both hold. `Automattic\WooCommerce\Internal\Brands::is_enabled()` returns `true` ("As of WooCommerce 9.6, Brands is enabled for all users"); `WC_Brands::init_taxonomy()` registers `product_brand` on `product`; `WC_Brands::show_brand()` prints the brand names on `woocommerce_product_meta_end` on a single product (and block themes get a `core/post-terms` block for `product_brand` through `hooked_block_types`). WooCommerce also adds `brand` itself: `WC_Brands::add_structured_data()` on `woocommerce_structured_data_product` at priority 20 sets `brand` (the first term as `get_the_terms()` returns it, with `logo` when the brand has a thumbnail) unless the markup already has one. So on a stock store `WooAdapter` (priority 99) finds `brand` already there and `Merger` leaves it; it adds the brand only where that step is missing or was removed.
 4. **WooCommerce's filter and markup in the installed version.** The signature `woocommerce_structured_data_product( $markup, $product )`, the `@id` ending `#product`, and printing on `wp_footer` at priority 10 were read from a copy of WooCommerce's source labelled 11.3.2 on a reference site, not from WooCommerce itself. *The developer confirms against the WooCommerce version in the fixture (milestone 2).* **Answer (WooCommerce 11.4.1, read 2026-12-23):** confirmed. `WC_Structured_Data::generate_product_data()` calls `apply_filters( 'woocommerce_structured_data_product', $markup, $product )` with the `WC_Product`; the Product's `@id` is the permalink plus `#product`; `output_structured_data()` prints on `wp_footer` at priority 10 (after `generate_online_store_data` at 9).
 5. **What a product page carries with Rank Math and WooCommerce both active** (one Product or two) was not established from the pages read. It changes no code, only the expected result of the nightly conflict test. *The developer records it in milestone 3.* **Status (#80):** the spec's last test records the number of Product items on a product page with both active, with the versions; answer pending the first nightly run.
+6. **AMP.** Nothing read says how an AMP version of a page is served or which hooks it runs. To write when read: from the AMP plugin's documentation, whether an AMP address is a second page of ours to check, and whether our output is wanted there. *A new issue after the documentation is read.*
+7. **Rating, forum, job-board and event plugins.** Each needs its documented filter read before it can be a source in F1 or an adapter in F5. *One issue per plugin; none is started until its documentation is in §16.*
+8. **WPML and Polylang.** The pages of each language are separate pages in the table already; whether the home URL, the permalink and the organisation name need a per-language form is unknown. *Read each plugin's documentation first.*
+9. **Other types** (Event, Recipe, Video, JobPosting, HowTo, Course, Review, Person) **and the types still "Not checked"** (Blog, CollectionPage, ItemList, AboutPage, ContactPage, WPHeader, WPFooter, video and audio objects): Google's requirements for each were not read. *One type a release: read Google's page, add its rules and a source line to §16, then a flow.*
+10. **Comments.** What the competitor's comments feature marks up is not stated on the pages read, and visible comments are other people's text. *Decide after the page is read.*
+11. **Opening hours.** Google's page for a local business (§16) gives coordinates to 5 decimal places, but a coordinate isn't shown on a page, so Must never 3 forbids printing it; the recommendation is to leave it out and say so in the fix text. Whether to also read 12-hour times ("9 am") when checking that hours are shown. *The developer proposes the rule in the F10 issue.*
+12. **Card tag rules.** F8's tag list and its four checked tags (`og:title`, `og:description`, `og:image`, `og:url`) are the Open Graph protocol's and the card tags' names as the issue gave them; the protocol's page and X's card documentation were not read in this file. To confirm from them, with their dates added to §16: which tags are required, the card values, the image rules. *The developer, in the first F8 issue, before `Cards` is built.*
+13. **Article subtypes.** `TechArticle`, `ScholarlyArticle` and `Report` are counted as Articles because schema.org makes them subtypes; Google's Article page read (§16) names Article, NewsArticle and BlogPosting. To confirm that applying its list to them is right, or count only the three. *The developer, in the F11 issue.*
 
 ## 16. Sources
 
