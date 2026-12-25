@@ -229,4 +229,36 @@ class MultisiteTest extends WP_UnitTestCase {
 		Lifecycle::uninstall();
 		$this->assertFalse( get_site_option( 'perfschema_network_changed' ) );
 	}
+
+	public function test_uninstall_skips_action_scheduler_on_a_site_without_its_tables(): void {
+		global $wpdb;
+		if ( ! function_exists( 'as_enqueue_async_action' ) || ! class_exists( 'ActionScheduler' ) ) {
+			$this->fail( 'Action Scheduler must be loaded: WooCommerce bundles it (SPEC §12; .dev.env WOOCOMMERCE=on).' );
+		}
+		$second        = self::factory()->blog->create( array( 'path' => '/quiet/' ) );
+		$this->sites[] = $second;
+		switch_to_blog( $second );
+		$actions = $wpdb->prefix . 'actionscheduler_actions';
+		// Precondition: this site never ran Action Scheduler, so its tables are absent.
+		$this->assertNull( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $actions ) ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		update_option( 'perfschema_job_quiet', array( 'running' => false ), false );
+		restore_current_blog();
+
+		// Any query naming Action Scheduler's tables, run while this site is current, would hit a missing table.
+		$queries = array();
+		$spy     = static function ( $sql ) use ( &$queries, $second ) {
+			if ( get_current_blog_id() === $second && false !== stripos( (string) $sql, 'actionscheduler_' ) ) {
+				$queries[] = $sql;
+			}
+			return $sql;
+		};
+		add_filter( 'query', $spy );
+		Lifecycle::uninstall();
+		remove_filter( 'query', $spy );
+
+		$this->assertSame( array(), $queries, 'no Action Scheduler query runs on a site without its tables' );
+		switch_to_blog( $second );
+		$this->assertFalse( get_option( 'perfschema_job_quiet' ) );
+		restore_current_blog();
+	}
 }
