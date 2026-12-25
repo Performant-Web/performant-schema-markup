@@ -177,7 +177,8 @@ class PrinterTest extends WP_UnitTestCase {
 
 	public function test_block_prints_one_article_and_escapes_script(): void {
 		$this->on();
-		$post = self::factory()->post->create( array( 'post_title' => 'Hi </script><b>there' ) );
+		// Entities, not tags: wp_strip_all_tags() removes literal tags before Builder decodes entities, so only entities reach the JSON.
+		$post = self::factory()->post->create( array( 'post_title' => 'Hi &lt;/script&gt;&lt;b&gt;there' ) );
 		$this->go_to( get_permalink( $post ) );
 		Printer::start( null );
 		ob_start();
@@ -186,9 +187,12 @@ class PrinterTest extends WP_UnitTestCase {
 		$this->assertSame( 1, substr_count( $out, 'data-perfschema>' ) );
 		// Other plugins (WooCommerce) print their own scripts in wp_head: look at ours only.
 		preg_match( '/<script[^>]*data-perfschema>(.*?)<\/script>/s', $out, $m );
-		$this->assertStringNotContainsString( '</script', $m[1], 'Nothing in the data closes our script early.' );
+		// JSON_HEX_TAG encodes every '<' in the data, so nothing in it can close our script early.
+		$this->assertStringNotContainsString( '<', $m[1], 'Nothing in the data closes our script early.' );
 		$data = json_decode( $m[1], true );
-		$this->assertStringNotContainsString( '<', $data['@graph'][0]['headline'] );
+		$this->assertSame( JSON_ERROR_NONE, json_last_error(), 'our block is whole JSON, not cut at a closing tag' );
+		$this->assertIsArray( $data );
+		$this->assertSame( 'Hi </script><b>there', $data['@graph'][0]['headline'], 'the title arrives intact, escaped only in the markup' );
 		$this->assertSame( array( 'article' ), $this->marker_json()['printed'] );
 	}
 
