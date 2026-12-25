@@ -64,7 +64,7 @@ $perfschema_link    = array(
 									<button type="button" class="button button-small" data-perfschema-settings="<?php echo esc_attr( (string) wp_json_encode( $perfschema_body ) ); ?>"><?php echo esc_html( $perfschema_label ); ?></button>
 								<?php endif; ?>
 								<?php if ( ! empty( $perfschema_finding['learn_more'] ) ) : ?>
-									<a href="<?php echo esc_url( (string) $perfschema_finding['learn_more'] ); ?>" target="<?php echo esc_attr( $perfschema_link['target'] ); ?>" rel="<?php echo esc_attr( $perfschema_link['rel'] ); ?>"><?php esc_html_e( 'Learn more', 'performant-schema-markup' ); ?></a>
+									<a href="<?php echo esc_url( (string) $perfschema_finding['learn_more'] ); ?>" target="<?php echo esc_attr( $perfschema_link['target'] ); ?>" rel="<?php echo esc_attr( $perfschema_link['rel'] ); ?>" style="text-decoration:underline"><?php esc_html_e( 'Learn more', 'performant-schema-markup' ); ?></a>
 								<?php endif; ?>
 							</li>
 						<?php endforeach; ?>
@@ -103,7 +103,7 @@ $perfschema_link    = array(
 		<?php if ( '' !== $perfschema_failure ) : ?>
 			<br><span data-perfschema-failure><?php echo esc_html( $perfschema_failure ); ?></span>
 			<?php if ( empty( $perfschema_detail['failed']['code'] ) ) : ?>
-				<a href="<?php echo esc_url( admin_url( 'site-health.php' ) ); ?>"><?php esc_html_e( 'Site Health → Status → loopback requests', 'performant-schema-markup' ); ?></a>
+				<a href="<?php echo esc_url( admin_url( 'site-health.php' ) ); ?>" style="text-decoration:underline"><?php esc_html_e( 'Site Health → Status → loopback requests', 'performant-schema-markup' ); ?></a>
 			<?php endif; ?>
 		<?php endif; ?>
 	</td>
