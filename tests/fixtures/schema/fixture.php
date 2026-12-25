@@ -144,7 +144,7 @@ function schemalab_insert( string $type, string $title, int $days_ago, int $auth
 function schemalab_products( int $author ): array {
 	$none  = schemalab_insert( 'product', 'Fixture product without a price', 2, $author );
 	$plain = schemalab_insert( 'product', 'Fixture product without an image', 1, $author );
-	$full  = schemalab_insert( 'product', 'Fixture product with everything', 0, $author );
+	$full  = schemalab_insert( 'product', 'Fixture product with everything by Northwind', 0, $author );
 
 	update_post_meta( $plain, '_regular_price', '19.00' );
 	update_post_meta( $plain, '_price', '19.00' );
@@ -153,11 +153,11 @@ function schemalab_products( int $author ): array {
 	set_post_thumbnail( $full, schemalab_image( $full, 1200, 800 ) );
 	if ( taxonomy_exists( 'product_brand' ) ) {
 		wp_set_object_terms( $full, 'Northwind', 'product_brand' );
-		// The brand must be visible to readers (SPEC §6.3), and the theme may not print the taxonomy.
+		// The brand must be visible to readers (SPEC §6.3). The title is the one text every theme prints, so it names the brand too.
 		wp_update_post(
 			array(
 				'ID'           => $full,
-				'post_content' => 'A short description for Fixture product with everything, made by Northwind.',
+				'post_content' => 'A short description for Fixture product with everything by Northwind, made by Northwind.',
 				'post_excerpt' => 'Made by Northwind.',
 			)
 		);
