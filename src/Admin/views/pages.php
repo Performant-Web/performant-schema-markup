@@ -63,6 +63,7 @@ $perfschema_pages  = (int) ceil( $perfschema_list['count'] / Pages::PER_PAGE );
 <?php if ( array() === $perfschema_list['rows'] ) : ?>
 	<p data-perfschema-empty><?php esc_html_e( 'No pages with this status.', 'performant-schema-markup' ); ?></p>
 <?php else : ?>
+	<div style="overflow-x:auto"><?php // The table is wider than a phone; it scrolls in this box, not the whole screen. ?>
 	<table class="widefat striped" data-perfschema-pages>
 		<thead>
 			<tr>
@@ -82,6 +83,7 @@ $perfschema_pages  = (int) ceil( $perfschema_list['count'] / Pages::PER_PAGE );
 			?>
 		</tbody>
 	</table>
+	</div>
 <?php endif; ?>
 
 <?php if ( $perfschema_pages > 1 ) : ?>

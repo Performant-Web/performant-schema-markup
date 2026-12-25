@@ -81,6 +81,12 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->assertLessThan( strpos( $html, 'data-status="ok"' ), strpos( $html, 'data-status="error"' ) );
 	}
 
+	public function test_the_table_scrolls_inside_its_own_box_on_a_narrow_screen(): void {
+		$this->row( 'ok', 1 );
+		$html = $this->render();
+		$this->assertMatchesRegularExpression( '/<div[^>]*overflow-x:\s*auto[^>]*>\s*<table class="widefat striped" data-perfschema-pages>/', $html );
+	}
+
 	public function test_status_filter_and_empty_filter(): void {
 		$this->row( 'error', 1 );
 		$this->row( 'ok', 2 );
