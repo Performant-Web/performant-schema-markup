@@ -5,6 +5,7 @@ import { installLab, removeLab } from './utils/lab';
 // The screen's main flow (SPEC §8 F7, F3, §12 check-run.spec): the empty state, Check now with the
 // progress line moving to the end, the list, a row's findings, and only requests to the site's own host.
 const SCREEN = '/wp-admin/tools.php?page=performant-schema-markup';
+const OURS = 'plugins/performant-schema-markup/';
 
 function forgetRun(): void {
 	testsCli( `wp eval 'Performant\\SchemaMarkup\\Pages::delete_not_in( array() ); delete_option( "perfschema_state" );'` );
@@ -69,7 +70,9 @@ test.describe( 'Check run', () => {
 
 		const requests = outboundRequests();
 		expect( requests.length ).toBeGreaterThan( 0 );
-		expect( requests.filter( ( request ) => ! request.loopback ), 'no request to another host' ).toEqual( [] );
+		// WooCommerce (on in every check, #114) asks woocommerce.com from the cron events this spec runs: not ours.
+		const ours = requests.filter( ( request ) => ! request.loopback && request.callers.some( ( file ) => file.startsWith( OURS ) ) );
+		expect( ours, 'no request to another host from our files' ).toEqual( [] );
 		expect( requests.some( ( request ) => request.url.includes( 'perfschema_check' ) ) ).toBe( true );
 	} );
 } );
