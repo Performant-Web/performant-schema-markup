@@ -79,10 +79,11 @@ test.describe( 'No duplicates', () => {
 		setLab( { extra_article_post: other!.ID } );
 		try {
 			expect( ( await kindsWithOurs( request, other!.url ) ).Article, 'the lab prints its extra Article' ).toBe( 2 );
-			// Changing the lab's option does not make the page stale, so check that page itself (F3).
-			testsCli( `wp performant-schema check --url='${ other!.url }'` );
+			// Changing the lab's option does not make the page stale, so check that page itself (F3), through
+			// Runner: `wp performant-schema check --url` prints findings and warns on an array property (#134).
+			testsCli( `wp eval 'Performant\\SchemaMarkup\\Check\\Runner::single( "${ other!.url }" );'` );
 			const findings = shownPage( other!.url ).findings;
-			const duplicate = findings.find( ( finding ) => finding.code === 'duplicate' && finding.kind === 'Article' );
+			const duplicate = findings.find( ( finding ) => finding.code === 'duplicate' && finding.kind === 'article' );
 			expect( duplicate, `a duplicate finding for Article in ${ JSON.stringify( findings ) }` ).toBeTruthy();
 			expect( duplicate.action ).toBe( 'stop_adding_ours' );
 		} finally {
