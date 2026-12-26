@@ -64,7 +64,10 @@ test.describe( 'Check run', () => {
 		await expect( row.locator( '[data-perfschema-rich]' ) ).toHaveAttribute( 'href', 'https://search.google.com/test/rich-results' );
 		const withFindings = page.locator( '[data-perfschema-row]:has([data-perfschema-findings])' ).first();
 		if ( ( await withFindings.count() ) > 0 ) {
-			await withFindings.locator( 'summary' ).click();
+			// Since #168 every page without card tags has a finding, so this can be the row opened above: don't close it.
+			if ( ! ( await withFindings.locator( 'details' ).evaluate( ( el: HTMLDetailsElement ) => el.open ) ) ) {
+				await withFindings.locator( 'summary' ).click();
+			}
 			await expect( withFindings.locator( '[data-perfschema-findings] li em' ).first() ).toBeVisible();
 		}
 
@@ -77,6 +80,8 @@ test.describe( 'Check run', () => {
 	} );
 
 	test( 'The archive pages setting adds the category "Notes" to the list (F12)', async ( { page } ) => {
+		// Start with the setting off, as a fresh site has it, so a leftover from an earlier run can't make the click a no-op.
+		testsCli( `wp eval 'Performant\\SchemaMarkup\\Settings::set_check_archives( false );'` );
 		testsCli(
 			`wp eval '$c = wp_insert_term( "Notes", "category" ); $id = is_wp_error( $c ) ? $c->error_data["term_exists"] : $c["term_id"]; for ( $i = 1; $i <= 2; $i++ ) { wp_insert_post( array( "post_title" => "Note $i", "post_status" => "publish", "post_category" => array( $id ) ) ); }'`
 		);

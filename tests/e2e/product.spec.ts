@@ -42,7 +42,9 @@ test.describe( 'Product', () => {
 		expect( plain.findings.some( ( f ) => f.level === 'warning' && JSON.stringify( f.property ).includes( 'image' ) ) ).toBe( true );
 
 		const complete = shownPage( full );
-		expect( complete.status, JSON.stringify( complete.findings ) ).toBe( 'ok' );
+		// Since #168 a page with no og:/twitter: tags is a warning for that alone (card_missing); nothing else is wrong.
+		expect( complete.findings.filter( ( f ) => f.kind !== 'social' ), JSON.stringify( complete.findings ) ).toEqual( [] );
+		expect( complete.status, JSON.stringify( complete.findings ) ).toBe( complete.findings.length ? 'warning' : 'ok' );
 
 		// The Pages tab shows the same rows.
 		await page.goto( SCREEN );

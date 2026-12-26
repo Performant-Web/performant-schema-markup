@@ -41,7 +41,10 @@ test.describe( 'Output', () => {
 			expect( articles[ 0 ].item[ property ], property ).toBeTruthy();
 		}
 		testsCli( `wp performant-schema check --url='${ post }'` );
-		expect( shownPage( post ).status ).toBe( 'ok' );
+		// Since #168 a page with no og:/twitter: tags is a warning for that alone (card_missing); nothing else is wrong.
+		const shown = shownPage( post );
+		expect( shown.findings.filter( ( f ) => f.kind !== 'social' ), JSON.stringify( shown.findings ) ).toEqual( [] );
+		expect( shown.status ).toBe( shown.findings.length ? 'warning' : 'ok' );
 	} );
 
 	test( 'an archive, a search page and a page hold nothing of ours', async ( { request } ) => {

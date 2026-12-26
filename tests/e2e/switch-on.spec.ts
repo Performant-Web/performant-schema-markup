@@ -50,7 +50,8 @@ test.describe( 'Switch on', () => {
 		await expect( page.locator( '[data-perfschema-pages]' ) ).toBeVisible();
 
 		await expect( plan ).toBeVisible();
-		await expect( plan.locator( '[data-perfschema-plan-kind]' ) ).toHaveCount( 3 );
+		// Every kind: organisation, article, product, then Social cards and Breadcrumb trail (#174).
+		await expect( plan.locator( '[data-perfschema-plan-kind]' ) ).toHaveCount( 5 );
 		await plan.getByRole( 'button', { name: 'Switch on' } ).click();
 		await expect( page.locator( '[data-perfschema-pages]' ) ).toBeVisible();
 		await expect( plan ).toHaveCount( 0 );
