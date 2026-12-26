@@ -35,6 +35,9 @@ $schemalab_setting = static function ( string $key, $fallback = null ) {
 			<?php if ( ! $schemalab_setting( 'hide_image', false ) && has_post_thumbnail() ) : ?>
 				<?php the_post_thumbnail( 'large' ); ?>
 			<?php endif; ?>
+			<?php if ( $schemalab_setting( 'show_excerpt', false ) && has_excerpt() ) : ?>
+				<p class="excerpt"><?php echo esc_html( get_the_excerpt() ); ?></p>
+			<?php endif; ?>
 			<div class="entry"><?php the_content(); ?></div>
 		</article>
 	<?php endwhile; ?>

@@ -295,4 +295,84 @@ class PrinterTest extends WP_UnitTestCase {
 		$this->assertNotFalse( has_action( 'wp_footer', array( Printer::class, 'print_marker' ) ) );
 		$this->assertSame( array(), $this->marker_json()['printed'] );
 	}
+
+	private function head(): string {
+		Printer::start( null );
+		ob_start();
+		do_action( 'wp_head' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core hook.
+		return (string) ob_get_clean();
+	}
+
+	public function test_social_wanted_only_where_cards_belong_and_costs_no_query(): void {
+		global $wpdb;
+		$this->on( array( 'social' ) );
+		$post = self::factory()->post->create();
+		$page = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		$this->go_to( get_permalink( $post ) );
+		$before = $wpdb->num_queries;
+		$this->assertSame( array( 'social' ), Printer::wanted() );
+		$this->assertSame( 0, $wpdb->num_queries - $before );
+		$this->go_to( home_url( '/' ) );
+		$this->assertSame( array( 'social' ), Printer::wanted() );
+		foreach ( array( home_url( '/?s=x' ), get_term_link( 1, 'category' ), get_permalink( $page ) ) as $url ) {
+			$this->go_to( $url );
+			$this->assertSame( array(), Printer::wanted(), $url );
+			$this->assertStringNotContainsString( 'data-perfschema', $this->head() );
+			Printer::reset();
+		}
+	}
+
+	public function test_social_not_wanted_when_off_or_not_ready(): void {
+		$this->on( array( 'social' ) );
+		$post = self::factory()->post->create();
+		$this->go_to( get_permalink( $post ) );
+		Settings::set_ready( 'social', false );
+		$this->assertSame( array(), Printer::wanted() );
+		Settings::set_ready( 'social', true );
+		Settings::set_kind( 'social', false );
+		$this->assertSame( array(), Printer::wanted() );
+	}
+
+	public function test_social_prints_cards_and_marker_lists_it(): void {
+		$this->on( array( 'social' ) );
+		Settings::set_cards( array( 'post' => 0b1111111111 ) );
+		$post = self::factory()->post->create( array( 'post_title' => 'Hi' ) );
+		$this->go_to( get_permalink( $post ) );
+		$out = $this->head();
+		$this->assertStringContainsString( '<meta property="og:title" content="Hi" data-perfschema>', $out );
+		$this->assertStringContainsString( '<meta name="twitter:card" content="summary" data-perfschema>', $out );
+		$this->assertSame( array( 'social' ), $this->marker_json()['printed'] );
+	}
+
+	public function test_social_prints_nothing_without_a_number_and_does_not_mark(): void {
+		$this->on( array( 'social' ) );
+		$post = self::factory()->post->create();
+		$this->go_to( get_permalink( $post ) );
+		$this->assertStringNotContainsString( 'data-perfschema', $this->head() );
+		$this->assertSame( array(), $this->marker_json()['printed'] );
+	}
+
+	public function test_social_skips_left_out_tags_and_tags_not_in_the_number(): void {
+		$this->on( array( 'social' ) );
+		Settings::set_cards( array( 'post' => 0b0000000111 ) ); // Title, type, URL.
+		Settings::set_left_out( 'social', 'og:type', 'hand' );
+		$post = self::factory()->post->create();
+		$this->go_to( get_permalink( $post ) );
+		$out = $this->head();
+		$this->assertStringContainsString( 'og:title', $out );
+		$this->assertStringContainsString( 'og:url', $out );
+		$this->assertStringNotContainsString( 'og:type', $out );
+		$this->assertStringNotContainsString( 'og:site_name', $out );
+	}
+
+	public function test_social_escapes_a_hostile_title(): void {
+		$this->on( array( 'social' ) );
+		Settings::set_cards( array( 'post' => 1 ) );
+		$post = self::factory()->post->create( array( 'post_title' => '"><script>x</script>' ) );
+		$this->go_to( get_permalink( $post ) );
+		$out = $this->head();
+		$this->assertStringNotContainsString( '<script', $out );
+		$this->assertSame( 1, substr_count( $out, 'data-perfschema>' ) );
+		$this->assertMatchesRegularExpression( '/<meta property="og:title" content="[^"<>]*" data-perfschema>/', $out );
+	}
 }

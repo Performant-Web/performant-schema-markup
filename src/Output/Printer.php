@@ -93,8 +93,11 @@ final class Printer {
 		if ( $checking || in_array( 'product', $wanted, true ) ) {
 			WooAdapter::listen();
 		}
-		if ( array() !== $wanted ) {
+		if ( array() !== array_diff( $wanted, array( 'social' ) ) ) {
 			add_action( 'wp_head', array( self::class, 'print_block' ), 99 );
+		}
+		if ( in_array( 'social', $wanted, true ) ) {
+			add_action( 'wp_head', array( SocialCards::class, 'print_tags' ), 99 );
 		}
 	}
 
@@ -147,7 +150,32 @@ final class Printer {
 		if ( $post && 'product' === $post->post_type && class_exists( 'WooCommerce' ) && $on( 'product' ) && ! post_password_required( $post ) ) {
 			$wanted[] = 'product';
 		}
+		if ( $on( 'social' ) && null !== self::social_group( $page, $post ) ) {
+			$wanted[] = 'social';
+		}
 		return $wanted;
+	}
+
+	/**
+	 * The social group of this request, or null when it wants no card tags (SPEC F8).
+	 *
+	 * @param bool          $page Whether this is the first page.
+	 * @param \WP_Post|null $post The queried singular post, if any.
+	 */
+	public static function social_group( bool $page, ?\WP_Post $post ): ?string {
+		if ( null === $post ) {
+			return $page && is_front_page() ? 'front' : null;
+		}
+		if ( ! $page || post_password_required( $post ) ) {
+			return null;
+		}
+		if ( 'product' === $post->post_type ) {
+			return class_exists( 'WooCommerce' ) ? 'product' : null;
+		}
+		if ( null !== Settings::article_type( $post->post_type ) && ! Settings::is_pending( $post->post_type ) ) {
+			return $post->post_type;
+		}
+		return null;
 	}
 
 	/**
@@ -287,7 +315,7 @@ final class Printer {
 			'fired'   => self::$fired,
 			'found'   => (object) $found,
 			'added'   => (object) array_filter( array_replace( array_fill_keys( $order, null ), self::$added ) ),
-			'printed' => array_values( array_intersect( $order, self::$printed ) ),
+			'printed' => array_values( array_intersect( array_merge( $order, array( 'social' ) ), self::$printed ) ),
 		);
 		do {
 			$out = '<!-- perfschema-check ' . wp_json_encode( $data ) . ' -->';

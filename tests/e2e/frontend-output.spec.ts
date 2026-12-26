@@ -14,7 +14,7 @@ function oursIn( html: string ): string {
 	return at < 0 ? '' : plain.slice( Math.max( 0, at - 80 ), at + 80 );
 }
 
-const LD = /<script type="application\/ld\+json"[^>]*>[\s\S]*?<\/script>/g;
+const LD = /<script type="application\/ld\+json"[^>]*>[\s\S]*?<\/script>|<meta [^>]*data-perfschema>/g;
 
 function lines( command: string ): string {
 	return wpCli( command ).trim().split( '\n' )[ 0 ];
@@ -69,7 +69,7 @@ test.describe( 'Front-end output', () => {
 			for ( const path of paths ) {
 				const html = await ( await request.get( path ) ).text();
 				const outside = html.replace( LD, '' );
-				expect( oursIn( outside ), `only JSON-LD of ours on ${ path }` ).toBe( '' );
+				expect( oursIn( outside ), `only JSON-LD and card <meta> of ours on ${ path }` ).toBe( '' );
 				expect( html.includes( '<!-- perfschema-check' ), `no comment without a token on ${ path }` ).toBe( false );
 				await view.goto( path );
 				expect( await view.evaluate( () => document.body.innerText ), `visible text on ${ path }` ).toBe( before[ path ] );

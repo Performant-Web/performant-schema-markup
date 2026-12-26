@@ -1,11 +1,13 @@
 <?php
 /**
- * The card tags we would print for a page (SPEC F8). Values only; printing comes later.
+ * The card tags we would print for a page (SPEC F8). Values, and the `<meta>` elements.
  *
  * @package Performant\SchemaMarkup
  */
 
 namespace Performant\SchemaMarkup\Output;
+
+use Performant\SchemaMarkup\Settings;
 
 /**
  * Pure of output: a group and a post in, tag name => value out. Reads the post's own fields.
@@ -72,5 +74,34 @@ final class SocialCards {
 		 */
 		$tags = apply_filters( 'perfschema_social_tags', $tags, $group ); // phpcs:ignore WordPress.NamingConventions.ValidHookName -- Our own prefix.
 		return $tags;
+	}
+
+	/**
+	 * Print the card tags no other source prints: the group's number, minus the left-out list (at wp_head 99).
+	 */
+	public static function print_tags(): void {
+		$post  = get_queried_object();
+		$post  = $post instanceof \WP_Post ? $post : null;
+		$group = Printer::social_group( ! is_paged() && (int) get_query_var( 'page' ) <= 1, $post );
+		$cards = (array) Settings::get()['cards'];
+		if ( null === $group || ! isset( $cards[ $group ] ) ) {
+			return;
+		}
+		$number = (int) $cards[ $group ];
+		$left   = Settings::left_out( 'social' );
+		$values = self::values( $group, $post );
+		$out    = '';
+		foreach ( self::TAGS as $bit => $name ) {
+			if ( ! isset( $values[ $name ] ) || ! ( $number & ( 1 << $bit ) ) || isset( $left[ $name ] ) ) {
+				continue;
+			}
+			$key  = 0 === strpos( $name, 'og:' ) ? 'property' : 'name';
+			$out .= '<meta ' . $key . '="' . esc_attr( $name ) . '" content="' . esc_attr( $values[ $name ] ) . '" data-perfschema>' . "\n";
+		}
+		if ( '' === $out ) {
+			return;
+		}
+		Printer::printed( 'social' );
+		echo $out; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Each attribute went through esc_attr().
 	}
 }

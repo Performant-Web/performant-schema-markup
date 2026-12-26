@@ -124,6 +124,7 @@ Its options, table, event log and scheduled jobs are deleted. If you ticked "Kee
 * Check: TechArticle, ScholarlyArticle and Report are checked by the Article rules (they were "Not checked" in 0.1).
 * Settings → "Also check category, tag and other archive pages" (off by default) adds term archives to the check; the Pages tab gets an "Archives" filter.
 * Check: reads social card tags (Open Graph and `twitter:`) and reports missing, repeated and invalid ones; a page with no structured data and no card tags is now a warning, not "none".
+* Social cards: prints the Open Graph and `twitter:` tags no other source prints, once each, marked `data-perfschema`, on the front page, posts and products.
 * Settings: the organisation form gets Business type, Price range and Opening hours (saved only; nothing is printed from them yet).
 * With a business type chosen, the home page's item is that type (same `@id`) with price range and opening hours, held and checked as shown like the phone; another source's Local business is completed with them, its type untouched.
 * Social cards: the plan for the new Social cards kind (switch, plan line, which card tags other sources print, left-out list); nothing is printed yet.

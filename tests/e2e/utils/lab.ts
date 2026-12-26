@@ -12,6 +12,8 @@ export type LabSettings = {
 	rankmath_product?: boolean;
 	hide_author?: boolean;
 	hide_image?: boolean;
+	show_excerpt?: boolean;
+	theme_cards?: string[];
 	footer_phone?: string;
 	footer_text?: string;
 	status?: Record< number, 404 | 301 >;
