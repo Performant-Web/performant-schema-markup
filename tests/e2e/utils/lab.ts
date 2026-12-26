@@ -13,6 +13,7 @@ export type LabSettings = {
 	hide_author?: boolean;
 	hide_image?: boolean;
 	footer_phone?: string;
+	footer_text?: string;
 	status?: Record< number, 404 | 301 >;
 	extra_article_post?: number;
 };

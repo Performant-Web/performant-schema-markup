@@ -64,6 +64,25 @@ final class OpeningHours {
 	}
 
 	/**
+	 * Stored rows as schema.org OpeningHoursSpecification members, in stored order.
+	 *
+	 * @param array<int,array<string,mixed>> $rows Stored rows.
+	 * @return array<int,array<string,mixed>>
+	 */
+	public static function specification( array $rows ): array {
+		$out = array();
+		foreach ( $rows as $row ) {
+			$out[] = array(
+				'@type'     => 'OpeningHoursSpecification',
+				'dayOfWeek' => array_values( (array) ( $row['days'] ?? array() ) ),
+				'opens'     => (string) ( $row['opens'] ?? '' ),
+				'closes'    => (string) ( $row['closes'] ?? '' ),
+			);
+		}
+		return $out;
+	}
+
+	/**
 	 * The chosen days, as day names in week order. Unknown names are dropped.
 	 *
 	 * @param mixed $raw Submitted days.

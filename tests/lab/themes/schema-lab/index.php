@@ -53,6 +53,9 @@ $schemalab_setting = static function ( string $key, $fallback = null ) {
 <?php if ( '' !== (string) $schemalab_setting( 'footer_phone', '' ) ) : ?>
 	<p class="phone"><?php echo esc_html( (string) $schemalab_setting( 'footer_phone', '' ) ); ?></p>
 <?php endif; ?>
+<?php if ( '' !== (string) $schemalab_setting( 'footer_text', '' ) ) : ?>
+	<p class="footer-text"><?php echo esc_html( (string) $schemalab_setting( 'footer_text', '' ) ); ?></p>
+<?php endif; ?>
 </footer>
 <?php wp_footer(); ?>
 </body>

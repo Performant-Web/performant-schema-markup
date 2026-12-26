@@ -101,4 +101,32 @@ test.describe( 'Organization', () => {
 		checkAll();
 		expect( ( await homeOrganization( request ) )?.telephone ).toBe( NEW_PHONE );
 	} );
+
+	test( 'with a business type the home item is a Restaurant with its hours, once', async ( { requestUtils, request } ) => {
+		const street = '1 Lab Street';
+		setLab( { stubs: [], footer_phone: PHONE, footer_text: `${ street }. Open 9:00 to 17:00` } );
+		forgetChecks();
+		await requestUtils.rest( {
+			method: 'POST',
+			path: '/performant-schema/v1/organization',
+			data: {
+				name: testsCli( 'wp option get blogname' ).trim(),
+				telephone: PHONE,
+				street_address: street,
+				business_type: 'Restaurant',
+				opening_hours: [ { days: [ 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday' ], opens: '09:00', closes: '17:00' } ],
+			},
+		} );
+		checkAll();
+		switchOn();
+		const items = ldItems( ldBlocks( await ( await request.get( '/' ) ).text() ) ).filter( ( { ours } ) => ours );
+		const mine = items.filter( ( { item } ) => hasType( item, 'Restaurant' ) );
+		expect( mine ).toHaveLength( 1 );
+		expect( items.filter( ( { item } ) => hasType( item, 'Organization' ) ) ).toHaveLength( 0 );
+		expect( mine[ 0 ].item.openingHoursSpecification ).toEqual( [
+			{ '@type': 'OpeningHoursSpecification', dayOfWeek: [ 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday' ], opens: '09:00', closes: '17:00' },
+		] );
+		const home = shownPage( new URL( '/', 'http://localhost:8888' ).href );
+		expect( home.findings.filter( ( f ) => f.code === 'duplicate' ) ).toEqual( [] );
+	} );
 } );

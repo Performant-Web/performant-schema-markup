@@ -160,6 +160,9 @@ final class LeftOut {
 	 */
 	public static function invalid( string $kind, string $property ): ?\WP_Error {
 		$allowed = 'product' === $kind ? array( 'brand' ) : ( in_array( $kind, Settings::KINDS, true ) ? Rules::SHOWN[ $kind ] : array() );
+		if ( 'organization' === $kind ) {
+			$allowed = array_merge( $allowed, array( 'priceRange', 'openingHoursSpecification' ) );
+		}
 		if ( in_array( $property, $allowed, true ) ) {
 			return null;
 		}

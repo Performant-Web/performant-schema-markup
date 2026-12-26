@@ -250,11 +250,15 @@ final class Settings {
 		$settings = self::get();
 		$old      = OrganizationForm::shown_values( $before );
 		$held_now = false;
-		foreach ( OrganizationForm::shown_values( $details ) as $property => $value ) {
+		$shown    = OrganizationForm::shown_values( $details ) + array(
+			'priceRange'                => '',
+			'openingHoursSpecification' => '',
+		); // Without a type the two Local business values are empty, so their entries go.
+		foreach ( $shown as $property => $value ) {
 			$was = $settings['left_out']['organization'][ $property ] ?? null;
 			if ( '' === $value ) {
 				$settings = 'hand' === $was ? $settings : self::with_left_out( $settings, 'organization', $property, null );
-			} elseif ( $value !== $old[ $property ] ) {
+			} elseif ( ( $old[ $property ] ?? '' ) !== $value ) {
 				$settings = self::with_left_out( $settings, 'organization', $property, 'held' );
 				$held_now = true;
 			}

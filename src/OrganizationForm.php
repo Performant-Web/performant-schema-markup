@@ -70,7 +70,7 @@ final class OrganizationForm {
 	}
 
 	/**
-	 * The shown values F4 holds: name, telephone, email, and the address as one property.
+	 * The shown values F4 holds: name, telephone, email, the address as one property, and with a type the price range and hours.
 	 *
 	 * @param array<string,mixed> $details Organisation details.
 	 * @return array<string,string>
@@ -80,12 +80,18 @@ final class OrganizationForm {
 		foreach ( self::ADDRESS_FIELDS as $field ) {
 			$address[] = (string) ( $details[ $field ] ?? '' );
 		}
-		return array(
+		$values = array(
 			'name'      => (string) ( $details['name'] ?? '' ),
 			'telephone' => (string) ( $details['telephone'] ?? '' ),
 			'email'     => (string) ( $details['email'] ?? '' ),
 			'address'   => '' === implode( '', $address ) ? '' : implode( "\n", $address ),
 		);
+		if ( '' !== (string) ( $details['business_type'] ?? '' ) ) {
+			$hours                               = OpeningHours::specification( (array) ( $details['opening_hours'] ?? array() ) );
+			$values['priceRange']                = (string) ( $details['price_range'] ?? '' );
+			$values['openingHoursSpecification'] = array() === $hours ? '' : (string) wp_json_encode( $hours );
+		}
+		return $values;
 	}
 
 	/**

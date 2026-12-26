@@ -394,4 +394,29 @@ class SettingsTest extends WP_UnitTestCase {
 		$this->assertSame( array(), $details['opening_hours'] );
 		$this->assertSame( 'Acme', $details['name'] );
 	}
+
+	public function test_hours_and_price_are_held_with_a_type_only(): void {
+		$base = self::org( 'Acme', '0100' ) + array(
+			'street_address' => '1 Main St',
+			'business_type'  => 'Store',
+			'price_range'    => '$$',
+			'opening_hours'  => array(
+				array(
+					'days'   => array( 'Monday' ),
+					'opens'  => '09:00',
+					'closes' => '17:00',
+				),
+			),
+		);
+		$this->assertTrue( Settings::save_organization( $base ) );
+		$list = Settings::left_out( 'organization' );
+		$this->assertSame( 'held', $list['priceRange'] );
+		$this->assertSame( 'held', $list['openingHoursSpecification'] );
+
+		$base['opening_hours'] = array();
+		$base['price_range']   = '';
+		Settings::save_organization( $base );
+		$this->assertArrayNotHasKey( 'openingHoursSpecification', Settings::left_out( 'organization' ) );
+		$this->assertArrayNotHasKey( 'priceRange', Settings::left_out( 'organization' ) );
+	}
 }
