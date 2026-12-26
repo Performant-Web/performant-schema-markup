@@ -207,6 +207,7 @@ final class Runner {
 			$names                 = Trail::read( (string) $answer['body'] );
 			$detail['trail_shown'] = Trail::shown( $names, (string) get_bloginfo( 'name' ) );
 			$post                  = get_post( (int) $row['object_id'] );
+			// A deleted post has no trail_match: its type is not ready and nothing is left out until a live sample decides (F9).
 			if ( 'none' !== $detail['trail_shown'] && $post instanceof \WP_Post ) {
 				$detail['trail_match'] = PlanTrail::matches( $post, $names );
 			}
