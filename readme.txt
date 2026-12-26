@@ -123,6 +123,7 @@ Its options, table, event log and scheduled jobs are deleted. If you ticked "Kee
 * Upgrading from 0.1 widens the pages table's post_type column for taxonomy terms and marks the site stale, so Check now runs again before anything new is printed.
 * Check: TechArticle, ScholarlyArticle and Report are checked by the Article rules (they were "Not checked" in 0.1).
 * Settings → "Also check category, tag and other archive pages" (off by default) adds term archives to the check; the Pages tab gets an "Archives" filter.
+* Check: reads social card tags (Open Graph and `twitter:`) and reports missing, repeated and invalid ones; a page with no structured data and no card tags is now a warning, not "none".
 
 = 0.1.0 =
 * In development.

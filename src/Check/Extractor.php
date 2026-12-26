@@ -18,6 +18,7 @@ final class Extractor {
 	private const MAX_DEPTH  = 3;
 	private const SKIPPED    = array( 'NOSCRIPT', 'TEMPLATE' );
 	private const VOID       = array( 'AREA', 'BASE', 'BR', 'COL', 'EMBED', 'HR', 'IMG', 'INPUT', 'LINK', 'META', 'SOURCE', 'TRACK', 'WBR' );
+	private const MAX_TAGS   = 40;
 	private const IMAGE_ATTS = array( 'src', 'srcset', 'data-src', 'data-srcset' );
 
 	/**
@@ -25,7 +26,7 @@ final class Extractor {
 	 *
 	 * @param string $html      The page's HTML.
 	 * @param bool   $truncated Whether the fetcher cut the body at its size limit.
-	 * @return array{items: array<int, array<string, mixed>>, unparsable: string[], text: string, images: string[], marker: array<string, mixed>, notes: string[]}
+	 * @return array{items: array<int, array<string, mixed>>, unparsable: string[], text: string, images: string[], marker: array<string, mixed>, notes: string[], tags: array<int, array{name: string, content: string, ours: bool}>}
 	 */
 	public static function extract( string $html, bool $truncated = false ): array {
 		$scan   = self::scan_tags( $html );
@@ -34,6 +35,9 @@ final class Extractor {
 		$ours   = array();
 		$notes  = $scan['notes'];
 		$marker = self::read_marker( $html );
+		if ( $scan['more_tags'] ) {
+			$notes[] = 'partial';
+		}
 
 		foreach ( $scan['blocks'] as $index => $block ) {
 			$data = json_decode( $block['text'], true );
@@ -64,6 +68,7 @@ final class Extractor {
 			'images'     => array_values( array_unique( $scan['images'] ) ),
 			'marker'     => $marker,
 			'notes'      => array_values( array_unique( $notes ) ),
+			'tags'       => $scan['tags'],
 		);
 	}
 
@@ -83,15 +88,25 @@ final class Extractor {
 	 * One pass over every tag: JSON-LD blocks, image addresses and the other-format note.
 	 *
 	 * @param string $html The page's HTML.
-	 * @return array{blocks: array<int, array{text: string, ours: bool}>, images: string[], notes: string[]}
+	 * @return array{blocks: array<int, array{text: string, ours: bool}>, images: string[], notes: string[], tags: array<int, array{name: string, content: string, ours: bool}>, more_tags: bool}
 	 */
 	private static function scan_tags( string $html ): array {
 		$p      = new WP_HTML_Tag_Processor( $html );
 		$blocks = array();
 		$images = array();
 		$notes  = array();
+		$tags   = array();
+		$more   = false;
 		while ( $p->next_tag() ) {
 			$tag = $p->get_tag();
+			if ( 'META' === $tag ) {
+				$card = self::card_tag( $p );
+				if ( null !== $card && count( $tags ) >= self::MAX_TAGS ) {
+					$more = true;
+				} elseif ( null !== $card ) {
+					$tags[] = $card;
+				}
+			}
 			if ( null !== $p->get_attribute( 'itemscope' ) || null !== $p->get_attribute( 'typeof' ) ) {
 				$notes[] = 'other_format';
 			}
@@ -113,10 +128,36 @@ final class Extractor {
 			}
 		}
 		return array(
-			'blocks' => $blocks,
-			'images' => $images,
-			'notes'  => $notes,
+			'blocks'    => $blocks,
+			'images'    => $images,
+			'notes'     => $notes,
+			'tags'      => $tags,
+			'more_tags' => $more,
 		);
+	}
+
+	/**
+	 * A card tag: a meta whose property starts with og: or whose name starts with twitter: (SPEC F8).
+	 *
+	 * @param WP_HTML_Tag_Processor $p The processor, on a META tag.
+	 * @return array{name: string, content: string, ours: bool}|null
+	 */
+	private static function card_tag( WP_HTML_Tag_Processor $p ): ?array {
+		foreach ( array(
+			'property' => 'og:',
+			'name'     => 'twitter:',
+		) as $att => $prefix ) {
+			$value = $p->get_attribute( $att );
+			if ( is_string( $value ) && str_starts_with( strtolower( trim( $value ) ), $prefix ) ) {
+				$content = $p->get_attribute( 'content' );
+				return array(
+					'name'    => strtolower( trim( $value ) ),
+					'content' => is_string( $content ) ? $content : '',
+					'ours'    => null !== $p->get_attribute( 'data-perfschema' ),
+				);
+			}
+		}
+		return null;
 	}
 
 	/**

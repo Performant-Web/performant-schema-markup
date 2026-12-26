@@ -169,4 +169,29 @@ class ExtractorTest extends WP_UnitTestCase {
 		$this->assertSame( $queries, $wpdb->num_queries );
 		$this->assertSame( 0, $requests );
 	}
+
+	public function test_card_tags_are_read_with_lower_cased_names_and_ours(): void {
+		$page = Extractor::extract( '<html><head><meta property="OG:Title" content="Hi"><meta name="twitter:card" content="summary" data-perfschema><meta name="description" content="x"></head></html>' );
+		$this->assertSame(
+			array(
+				array(
+					'name'    => 'og:title',
+					'content' => 'Hi',
+					'ours'    => false,
+				),
+				array(
+					'name'    => 'twitter:card',
+					'content' => 'summary',
+					'ours'    => true,
+				),
+			),
+			$page['tags']
+		);
+	}
+
+	public function test_forty_one_card_tags_return_forty_and_partial(): void {
+		$page = Extractor::extract( str_repeat( '<meta property="og:title" content="a">', 41 ) );
+		$this->assertCount( 40, $page['tags'] );
+		$this->assertContains( 'partial', $page['notes'] );
+	}
 }

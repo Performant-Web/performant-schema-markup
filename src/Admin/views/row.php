@@ -47,7 +47,7 @@ $perfschema_link    = array(
 								<?php endif; ?>
 								<?php
 								$perfschema_body = null;
-								if ( 'not_shown_ours' === ( $perfschema_finding['code'] ?? '' ) ) {
+								if ( 'not_shown_ours' === ( $perfschema_finding['code'] ?? '' ) && 'social' !== ( $perfschema_finding['kind'] ?? '' ) ) { // The social kind's left-out list comes with its printing (F8).
 									$perfschema_label = __( 'Leave it out', 'performant-schema-markup' );
 									$perfschema_body  = array(
 										'leave_it_out' => array(
