@@ -116,6 +116,31 @@ class PlanTrailTest extends WP_UnitTestCase {
 		$this->assertSame( array(), Plan::left_out_parts( 'breadcrumb' ) );
 	}
 
+	public function test_a_home_match_is_print_with_home_label_home(): void {
+		$detail = array(
+			'trail_shown' => 'home',
+			'trail_match' => true,
+		);
+		Plan::on_run_finished( $this->pages( $detail ) );
+		$plan = Plan::stored()['breadcrumb'];
+		$this->assertSame( 'print', $plan['plan'] );
+		$this->assertSame( 'print', $plan['post_types']['post']['plan'] );
+		$this->assertSame( array( 'post' ), Settings::get()['trail_types'] );
+		$this->assertSame( 'home', Settings::get()['home_label'] );
+		$this->assertSame( 1, Settings::get()['ready']['breadcrumb'] );
+		$this->assertSame( array(), Plan::left_out_parts( 'breadcrumb' ) );
+	}
+
+	public function test_a_sample_whose_post_is_gone_is_not_ready_and_leaves_nothing_out(): void {
+		$pages = $this->pages( array( 'trail_shown' => 'home' ) );
+		wp_delete_post( (int) $pages[0]['object_id'], true );
+		Plan::on_run_finished( $pages );
+		$this->assertSame( array(), Settings::get()['trail_types'] );
+		$this->assertSame( 0, Settings::get()['ready']['breadcrumb'] );
+		$this->assertSame( array(), Settings::left_out( 'breadcrumb' ) );
+		$this->assertSame( array(), Plan::left_out_parts( 'breadcrumb' ) );
+	}
+
 	public function test_a_mismatch_leaves_trail_out_and_the_type_is_not_ready(): void {
 		$detail = array(
 			'trail_shown' => 'home',
