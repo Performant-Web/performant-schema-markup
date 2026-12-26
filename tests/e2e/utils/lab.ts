@@ -16,6 +16,8 @@ export type LabSettings = {
 	footer_text?: string;
 	status?: Record< number, 404 | 301 >;
 	extra_article_post?: number;
+	trail?: '' | 'home' | 'start';
+	theme_breadcrumb?: boolean;
 };
 
 /** Copy the loader in and switch to the lab theme, remembering the one the site had. */

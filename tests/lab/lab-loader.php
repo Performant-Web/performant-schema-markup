@@ -33,6 +33,8 @@ $schemalab_settings = static function (): array {
 			'footer_text'           => '',
 			'status'                => array(),
 			'extra_article_post'    => 0,
+			'trail'                 => '',
+			'theme_breadcrumb'      => false,
 		),
 		is_array( $saved ) ? $saved : array()
 	);
@@ -60,6 +62,52 @@ function schemalab_print_block( array $data, string $css_class = '' ): void {
 	$attr = '' === $css_class ? '' : ' class="' . esc_attr( $css_class ) . '"';
 	// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- JSON in a script element, hex-escaped by wp_json_encode flags.
 	echo '<script type="application/ld+json"' . $attr . '>' . wp_json_encode( $data, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP ) . "</script>\n";
+}
+
+/**
+ * The trail the lab theme shows on a single post or page (F9): the first name, then a post's first
+ * category by lowest term ID or a page's ancestors, then the title (no link). Empty when `trail` is off.
+ *
+ * @return array<int, array{name: string, url: string}>
+ */
+function schemalab_trail(): array {
+	$first = array(
+		'home'  => 'Home',
+		'start' => 'Start',
+	)[ (string) schemalab_setting( 'trail', '' ) ] ?? '';
+	$post  = is_singular() ? get_queried_object() : null;
+	if ( '' === $first || ! $post instanceof WP_Post ) {
+		return array();
+	}
+	$trail = array(
+		array(
+			'name' => $first,
+			'url'  => home_url( '/' ),
+		),
+	);
+	if ( is_post_type_hierarchical( $post->post_type ) ) {
+		foreach ( array_reverse( get_post_ancestors( $post ) ) as $id ) {
+			$trail[] = array(
+				'name' => get_the_title( (int) $id ),
+				'url'  => (string) get_permalink( (int) $id ),
+			);
+		}
+	} else {
+		$terms = get_the_terms( $post, 'category' );
+		if ( is_array( $terms ) && array() !== $terms ) {
+			usort( $terms, static fn( WP_Term $a, WP_Term $b ): int => $a->term_id <=> $b->term_id );
+			$link    = get_term_link( $terms[0] );
+			$trail[] = array(
+				'name' => $terms[0]->name,
+				'url'  => is_string( $link ) ? $link : '',
+			);
+		}
+	}
+	$trail[] = array(
+		'name' => get_the_title( $post ),
+		'url'  => '',
+	);
+	return $trail;
 }
 
 $schemalab_current = $schemalab_settings();

@@ -295,4 +295,100 @@ class PrinterTest extends WP_UnitTestCase {
 		$this->assertNotFalse( has_action( 'wp_footer', array( Printer::class, 'print_marker' ) ) );
 		$this->assertSame( array(), $this->marker_json()['printed'] );
 	}
+
+	/**
+	 * Switch on with `breadcrumb` on and ready for the given post types (F9).
+	 *
+	 * @param string[] $types Post types in `trail_types`.
+	 */
+	private function trail_on( array $types = array( 'post', 'page' ) ): void {
+		$this->on( array( 'breadcrumb' ) );
+		Settings::set_trail( $types, 'home' );
+		Printer::reset();
+	}
+
+	private function our_block(): ?array {
+		ob_start();
+		Printer::print_block();
+		$out = (string) ob_get_clean();
+		return preg_match( '/<script[^>]*data-perfschema>(.*?)<\/script>/s', $out, $m ) ? json_decode( $m[1], true ) : null;
+	}
+
+	public function test_breadcrumb_not_wanted_when_off_switch_off_or_type_not_in_trail_types(): void {
+		$post  = self::factory()->post->create();
+		$cases = array(
+			'plugin off'        => static function () {
+				Settings::set_enabled( false );
+			},
+			'breadcrumb off'    => static function () {
+				Settings::set_kind( 'breadcrumb', false );
+			},
+			'not ready'         => static function () {
+				Settings::set_ready( 'breadcrumb', false );
+			},
+			'not in trail list' => static function () {
+				Settings::set_trail( array( 'page' ), 'home' );
+			},
+		);
+		foreach ( $cases as $case => $change ) {
+			$this->trail_on();
+			$change();
+			Printer::reset();
+			$this->go_to( get_permalink( $post ) );
+			$this->assertNotContains( 'breadcrumb', Printer::wanted(), $case );
+			$this->assertNull( $this->our_block(), $case );
+		}
+	}
+
+	public function test_breadcrumb_not_wanted_on_home_paged_or_password(): void {
+		$this->trail_on();
+		$this->go_to( home_url( '/' ) );
+		$this->assertNotContains( 'breadcrumb', Printer::wanted() );
+		$split = self::factory()->post->create( array( 'post_content' => 'One<!--nextpage-->Two' ) );
+		$this->go_to( add_query_arg( 'page', 2, get_permalink( $split ) ) );
+		$this->assertNotContains( 'breadcrumb', Printer::wanted() );
+		$locked = self::factory()->post->create( array( 'post_password' => 'x' ) );
+		$this->go_to( get_permalink( $locked ) );
+		$this->assertNotContains( 'breadcrumb', Printer::wanted() );
+		$page = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		$this->go_to( get_permalink( $page ) );
+		$this->assertContains( 'breadcrumb', Printer::wanted() );
+	}
+
+	public function test_ready_post_without_graph_filter_gets_breadcrumb_in_our_block(): void {
+		$this->trail_on();
+		$cat  = self::factory()->category->create( array( 'name' => 'Notes' ) );
+		$post = self::factory()->post->create(
+			array(
+				'post_title'    => 'Lab notes',
+				'post_category' => array( $cat ),
+			)
+		);
+		$this->go_to( get_permalink( $post ) );
+		$data  = $this->our_block();
+		$lists = array_values( array_filter( $data['@graph'] ?? array(), static fn( $item ) => 'BreadcrumbList' === $item['@type'] ) );
+		$this->assertCount( 1, $lists );
+		$this->assertSame( array( 'Home', 'Notes', 'Lab notes' ), array_column( $lists[0]['itemListElement'], 'name' ) );
+		$this->assertSame( array( 'breadcrumb' ), $this->marker_json()['printed'] );
+	}
+
+	public function test_breadcrumb_costs_at_most_one_query_and_one_kilobyte(): void {
+		global $wpdb;
+		$cat  = self::factory()->category->create( array( 'name' => 'Notes' ) );
+		$post = self::factory()->post->create( array( 'post_category' => array( $cat ) ) );
+		$runs = array();
+		foreach ( array( array( 'article' ), array( 'article', 'breadcrumb' ) ) as $kinds ) {
+			$this->on( $kinds );
+			Settings::set_trail( array( 'post' ), 'home' );
+			Printer::reset();
+			$this->go_to( get_permalink( $post ) );
+			wp_cache_delete( $post, 'category_relationships' );
+			$before = $wpdb->num_queries;
+			$data   = $this->our_block();
+			$runs[] = $wpdb->num_queries - $before;
+		}
+		$this->assertLessThanOrEqual( $runs[0] + 1, $runs[1] );
+		$lists = array_values( array_filter( $data['@graph'], static fn( $item ) => 'BreadcrumbList' === $item['@type'] ) );
+		$this->assertLessThanOrEqual( 1024, strlen( (string) wp_json_encode( $lists[0], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) ) );
+	}
 }

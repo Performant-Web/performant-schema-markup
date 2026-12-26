@@ -413,4 +413,84 @@ class GraphAdapterTest extends WP_UnitTestCase {
 		$this->assertArrayNotHasKey( 'priceRange', $out[1] );
 		$this->assertArrayNotHasKey( 'openingHoursSpecification', $out[1] );
 	}
+
+	/**
+	 * Breadcrumb on and ready for posts, on a post in "Notes" (F9).
+	 */
+	private function trail_post(): int {
+		$this->on( array( 'breadcrumb' ) );
+		Settings::set_trail( array( 'post' ), 'home' );
+		Printer::reset();
+		$cat  = self::factory()->category->create( array( 'name' => 'Notes' ) );
+		$post = self::factory()->post->create(
+			array(
+				'post_title'    => 'Lab notes',
+				'post_category' => array( $cat ),
+			)
+		);
+		$this->go_to( get_permalink( $post ) );
+		return $post;
+	}
+
+	private function their_trail(): array {
+		return array(
+			'@type'           => 'BreadcrumbList',
+			'@id'             => (string) get_permalink() . '#breadcrumb',
+			'itemListElement' => array(
+				array(
+					'@type'    => 'ListItem',
+					'position' => 1,
+					'name'     => 'Start',
+					'item'     => home_url( '/' ),
+				),
+				array(
+					'@type'    => 'ListItem',
+					'position' => 2,
+					'name'     => 'Lab notes',
+				),
+			),
+		);
+	}
+
+	public function test_yoast_without_breadcrumb_gets_ours_and_no_block(): void {
+		$post  = $this->trail_post();
+		$graph = $this->yoast_graph();
+		$out   = $this->yoast( $graph );
+		$this->assertCount( count( $graph ) + 1, $out );
+		$ours = end( $out );
+		$this->assertSame( 'BreadcrumbList', $ours['@type'] );
+		$this->assertSame( get_permalink( $post ) . '#/perfschema/breadcrumb', $ours['@id'] );
+		$this->assertSame( array( 'Home', 'Notes', 'Lab notes' ), array_column( $ours['itemListElement'], 'name' ) );
+		$this->assertSame( '', $this->head() );
+		$this->assertSame( array( 'breadcrumb' ), $this->marker()['printed'] );
+	}
+
+	public function test_yoast_with_a_breadcrumb_is_left_byte_for_byte(): void {
+		$this->trail_post();
+		$graph   = $this->yoast_graph();
+		$graph[] = $this->their_trail();
+		$before  = wp_json_encode( $graph );
+		$out     = $this->yoast( $graph );
+		$this->assertSame( $before, wp_json_encode( $out ) );
+		$this->assertSame( '', $this->head() );
+		$this->assertSame( array(), $this->marker()['printed'] );
+	}
+
+	public function test_rank_math_without_breadcrumb_gets_ours_under_our_key(): void {
+		$this->trail_post();
+		$out = $this->rank_math( $this->rank_math_data() );
+		$this->assertArrayHasKey( 'perfschema_breadcrumb', $out );
+		$this->assertSame( 'BreadcrumbList', $out['perfschema_breadcrumb']['@type'] );
+		$this->assertSame( '', $this->head() );
+		$this->assertSame( array( 'breadcrumb' ), $this->marker()['printed'] );
+	}
+
+	public function test_rank_math_with_a_breadcrumb_is_left_byte_for_byte(): void {
+		$this->trail_post();
+		$data                   = $this->rank_math_data();
+		$data['BreadcrumbList'] = $this->their_trail();
+		$before                 = wp_json_encode( $data );
+		$this->assertSame( $before, wp_json_encode( $this->rank_math( $data ) ) );
+		$this->assertSame( array(), $this->marker()['printed'] );
+	}
 }

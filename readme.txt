@@ -130,6 +130,7 @@ Its options, table, event log and scheduled jobs are deleted. If you ticked "Kee
 * The Settings tab, the plan and `wp performant-schema plan` list every kind, Social cards included.
 * Check: reads the breadcrumb trail a page shows (nothing is printed yet) and warns when a page has a breadcrumb trail of ours and one from another plugin.
 * Breadcrumb trail: the plan per post type (switch, plan line, which post types show a trail we can match, left-out list); nothing is printed yet.
+* Breadcrumb trail: once switched on, single posts and pages of a ready post type get our BreadcrumbList, in Yoast SEO's or Rank Math's graph when it has no trail, otherwise in our block; another source's trail is never touched.
 
 = 0.1.0 =
 * In development.
