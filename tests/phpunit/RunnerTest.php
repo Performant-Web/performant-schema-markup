@@ -437,4 +437,49 @@ class RunnerTest extends WP_UnitTestCase {
 
 		$this->assertArrayNotHasKey( 'trail_shown', Pages::get( $entry['url'] )['detail'] );
 	}
+
+	/**
+	 * A breadcrumb sample page of a post titled "Post title" in the category "Notes", answering with a trail.
+	 *
+	 * @param string $trail The trail's HTML.
+	 * @return array<string, mixed> The stored row.
+	 */
+	private function trail_row( string $trail ): array {
+		$notes = self::factory()->category->create( array( 'name' => 'Notes' ) );
+		$id    = self::factory()->post->create(
+			array(
+				'post_title'    => 'Post title',
+				'post_category' => array( $notes ),
+			)
+		);
+		$entry = array(
+			'url'         => (string) get_permalink( $id ),
+			'object_type' => 'post',
+			'object_id'   => $id,
+			'post_type'   => 'post',
+			'modified'    => get_post_field( 'post_modified_gmt', $id ),
+			'sample'      => array( 'breadcrumb' ),
+		);
+
+		$this->answer = $this->response( 200, '<html><body>' . $trail . '</body></html>' );
+		Runner::check( $entry, 'tok' );
+		return Pages::get( $entry['url'] );
+	}
+
+	public function test_a_trail_matching_ours_stores_trail_match_true_and_no_names(): void {
+		$row = $this->trail_row( '<nav aria-label="Breadcrumb"><a href="/">Home</a> › <a href="/n/">Notes</a> › Post title</nav>' );
+		$this->assertTrue( $row['detail']['trail_match'] );
+		$this->assertStringNotContainsString( '"Notes"', (string) wp_json_encode( $row['detail'] ) );
+	}
+
+	public function test_a_trail_that_differs_stores_trail_match_false(): void {
+		$row = $this->trail_row( '<nav aria-label="Breadcrumb"><a href="/">Home</a> › <a href="/n/">Other</a> › Post title</nav>' );
+		$this->assertFalse( $row['detail']['trail_match'] );
+	}
+
+	public function test_no_trail_stores_no_trail_match(): void {
+		$row = $this->trail_row( '<p>Nothing</p>' );
+		$this->assertSame( 'none', $row['detail']['trail_shown'] );
+		$this->assertArrayNotHasKey( 'trail_match', $row['detail'] );
+	}
 }

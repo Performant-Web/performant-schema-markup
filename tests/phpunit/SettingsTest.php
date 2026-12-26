@@ -22,6 +22,7 @@ class SettingsTest extends WP_UnitTestCase {
 		'organization' => 0,
 		'product'      => 0,
 		'social'       => 0,
+		'breadcrumb'   => 0,
 	);
 
 	public function set_up(): void {
@@ -89,6 +90,8 @@ class SettingsTest extends WP_UnitTestCase {
 				'org_name'       => 0,
 				'left_out'       => array(),
 				'cards'          => array(),
+				'trail_types'    => array(),
+				'home_label'     => '',
 				'on_once'        => 0,
 				'check_archives' => 0,
 			),

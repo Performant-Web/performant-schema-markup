@@ -61,6 +61,11 @@ class SettingsScreenTest extends WP_UnitTestCase {
 					'plan'   => 'complete',
 					'reason' => 'none',
 				),
+				'breadcrumb'   => array(
+					'plan'      => 'na',
+					'reason'    => 'trail_none',
+					'post_type' => 'post',
+				),
 			),
 			$plan
 		);
@@ -99,7 +104,7 @@ class SettingsScreenTest extends WP_UnitTestCase {
 		$this->seed_plan();
 		$html = $this->render();
 		$this->assertStringContainsString( 'data-perfschema-plan>', $html );
-		$this->assertSame( 4, substr_count( $html, 'data-perfschema-plan-kind=' ) );
+		$this->assertSame( 5, substr_count( $html, 'data-perfschema-plan-kind=' ) );
 		$this->assertStringContainsString( esc_html( "Not on your site yet. We'll add it." ), $html );
 		$this->assertStringContainsString( 'Needs WooCommerce.', $html );
 		$this->assertStringContainsString( '>Switch on<', $html );
@@ -131,7 +136,7 @@ class SettingsScreenTest extends WP_UnitTestCase {
 		$this->seed_plan();
 		$html = $this->render( 'settings' );
 		preg_match_all( '/data-perfschema-settings-kind="(\w+)"/', $html, $found );
-		$this->assertSame( array( 'organization', 'article', 'product', 'social' ), $found[1] );
+		$this->assertSame( array( 'organization', 'article', 'product', 'social', 'breadcrumb' ), $found[1] );
 		$this->assertStringContainsString( 'Social cards', $html );
 		$this->assertDoesNotMatchRegularExpression( '/data-perfschema-kind="social"[^>]*disabled/', $html );
 
