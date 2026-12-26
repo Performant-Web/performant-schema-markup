@@ -302,14 +302,21 @@ check_budget() {
 	step budget budget.log 'set -e
 		w() { '"$WP_WWW"' "$@"; }
 		net=""; [ "$(w eval "echo is_multisite() ? 1 : 0;")" = 1 ] && net=--network
-		queries() { w profile stage --fields=stage,query_count --format=csv | awk -F, "NR > 1 { s += \$2 } END { print s + 0 }"; }
+		queries() { c=$(w profile stage --fields=stage,query_count --format=csv); echo "$c" | sed "s/^/$side,/" >&2; echo "$c" | awk -F, "NR > 1 { s += \$2 } END { print s + 0 }"; }
 		lower() { a=$(queries); b=$(queries); [ "$a" -le "$b" ] && echo "$a" || echo "$b"; }
-		trap "w plugin activate performant-schema-markup $net --quiet" EXIT
-		queries >/dev/null
+		# Action Scheduler deletes its migration flag when a plugin is deactivated and may
+		# then schedule the migration (about 8 queries) on whichever side is measured next
+		# (performant-document-library#129): set it, run what is due, before each side.
+		settle() { w option update action_scheduler_migration_status complete >/dev/null 2>&1 || true; w cron event run --due-now >/dev/null 2>&1 || true; }
+		had=1; orig=$(w option get action_scheduler_migration_status 2>/dev/null) || had=0
+		trap "if [ $had = 1 ]; then w option update action_scheduler_migration_status \"$orig\" >/dev/null 2>&1; else w option delete action_scheduler_migration_status >/dev/null 2>&1; fi; w plugin activate performant-schema-markup $net --quiet" EXIT
+		side=active; settle; queries >/dev/null
 		on=$(lower)
+		echo "hooks, active:"; w profile hook --all --spotlight 2>&1 || true
 		w plugin deactivate performant-schema-markup $net --quiet
-		queries >/dev/null
+		side=inactive; settle; queries >/dev/null
 		off=$(lower)
+		echo "hooks, inactive:"; w profile hook --all --spotlight 2>&1 || true
 		echo "front-end queries: active $on, inactive $off"
 		[ "$on" -le "$off" ]'
 	line="$(grep -m1 '^front-end queries:' "$LOGS/budget.log" || tail -n1 "$LOGS/budget.log")"
