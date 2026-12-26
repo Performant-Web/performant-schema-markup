@@ -57,6 +57,10 @@ class SettingsScreenTest extends WP_UnitTestCase {
 					'plan'   => 'na',
 					'reason' => 'no_woocommerce',
 				),
+				'social'       => array(
+					'plan'   => 'complete',
+					'reason' => 'none',
+				),
 			),
 			$plan
 		);
@@ -95,7 +99,7 @@ class SettingsScreenTest extends WP_UnitTestCase {
 		$this->seed_plan();
 		$html = $this->render();
 		$this->assertStringContainsString( 'data-perfschema-plan>', $html );
-		$this->assertSame( 3, substr_count( $html, 'data-perfschema-plan-kind=' ) );
+		$this->assertSame( 4, substr_count( $html, 'data-perfschema-plan-kind=' ) );
 		$this->assertStringContainsString( esc_html( "Not on your site yet. We'll add it." ), $html );
 		$this->assertStringContainsString( 'Needs WooCommerce.', $html );
 		$this->assertStringContainsString( '>Switch on<', $html );
@@ -121,6 +125,31 @@ class SettingsScreenTest extends WP_UnitTestCase {
 		$html = $this->render( 'nonsense' );
 		$this->assertStringContainsString( 'data-perfschema-plan>', $html );
 		$this->assertStringNotContainsString( 'data-perfschema-organization', $html );
+	}
+
+	public function test_the_settings_tab_lists_four_kinds_in_order_and_social_follows_its_plan(): void {
+		$this->seed_plan();
+		$html = $this->render( 'settings' );
+		preg_match_all( '/data-perfschema-settings-kind="(\w+)"/', $html, $found );
+		$this->assertSame( array( 'organization', 'article', 'product', 'social' ), $found[1] );
+		$this->assertStringContainsString( 'Social cards', $html );
+		$this->assertDoesNotMatchRegularExpression( '/data-perfschema-kind="social"[^>]*disabled/', $html );
+
+		$this->seed_plan(
+			array(
+				'social' => array(
+					'plan'   => 'leave',
+					'reason' => 'other',
+				),
+			)
+		);
+		$this->assertMatchesRegularExpression( '/data-perfschema-kind="social"[^>]*disabled/', $this->render( 'settings' ) );
+	}
+
+	public function test_the_plan_view_lists_social_cards_after_product(): void {
+		$this->seed_plan();
+		$html = $this->render();
+		$this->assertLessThan( strpos( $html, 'Social cards:' ), strpos( $html, 'Product:' ) );
 	}
 
 	public function test_a_kind_left_to_another_source_has_a_disabled_switch(): void {
