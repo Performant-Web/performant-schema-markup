@@ -144,6 +144,9 @@ final class Printer {
 			&& ! Settings::is_pending( $post->post_type ) && ! post_password_required( $post ) ) {
 			$wanted[] = 'article';
 		}
+		if ( $page && $post && $on( 'breadcrumb' ) && in_array( $post->post_type, (array) $settings['trail_types'], true ) && ! post_password_required( $post ) ) {
+			$wanted[] = 'breadcrumb';
+		}
 		if ( $post && 'product' === $post->post_type && class_exists( 'WooCommerce' ) && $on( 'product' ) && ! post_password_required( $post ) ) {
 			$wanted[] = 'product';
 		}
@@ -164,6 +167,9 @@ final class Printer {
 		$post = get_queried_object();
 		if ( self::wants( 'article' ) && $post instanceof \WP_Post ) {
 			$items['article'] = Builder::article( $post );
+		}
+		if ( self::wants( 'breadcrumb' ) && $post instanceof \WP_Post ) {
+			$items['breadcrumb'] = Builder::breadcrumb( $post );
 		}
 		$items = array_filter( $items );
 		if ( array() === $items ) {

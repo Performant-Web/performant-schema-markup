@@ -1,6 +1,6 @@
 <?php
 /**
- * Schema lab theme template: singular views show the title, author, image and content.
+ * Schema lab theme template: singular views show the trail (when the lab's `trail` is set), title, author, image and content.
  *
  * @package Performant\SchemaMarkup
  */
@@ -19,6 +19,19 @@ $schemalab_setting = static function ( string $key, $fallback = null ) {
 </head>
 <body <?php body_class(); ?>>
 <?php wp_body_open(); ?>
+<?php $schemalab_trail = function_exists( 'schemalab_trail' ) ? schemalab_trail() : array(); ?>
+<?php if ( array() !== $schemalab_trail ) : ?>
+	<nav aria-label="Breadcrumb">
+	<?php foreach ( $schemalab_trail as $schemalab_index => $schemalab_crumb ) : ?>
+		<?php echo esc_html( $schemalab_index ? ' › ' : '' ); ?>
+		<?php if ( '' !== $schemalab_crumb['url'] ) : ?>
+			<a href="<?php echo esc_url( $schemalab_crumb['url'] ); ?>"><?php echo esc_html( $schemalab_crumb['name'] ); ?></a>
+		<?php else : ?>
+			<span><?php echo esc_html( $schemalab_crumb['name'] ); ?></span>
+		<?php endif; ?>
+	<?php endforeach; ?>
+	</nav>
+<?php endif; ?>
 <main>
 <?php if ( is_404() ) : ?>
 	<h1>Page not found</h1>

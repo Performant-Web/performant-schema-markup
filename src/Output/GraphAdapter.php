@@ -11,7 +11,8 @@ use Performant\SchemaMarkup\Check\Rules;
 
 /**
  * Records what the two sources hold, then, for each wanted kind, completes their first item of that kind
- * or appends ours (Organization and Article only). Their properties are never changed or removed.
+ * or appends ours (Organization and Article only). Our breadcrumb trail goes in only where they hold none.
+ * Their properties are never changed or removed.
  */
 final class GraphAdapter {
 
@@ -139,7 +140,28 @@ final class GraphAdapter {
 				Printer::added( $kind, $merged['added'] );
 			}
 		}
-		return $data;
+		return self::add_trail( $data, $paths, $append );
+	}
+
+	/**
+	 * Append our trail when they hold no trail at all; theirs is never touched, and trails are never merged (F9).
+	 *
+	 * @param array<int|string, mixed>                             $data   Their data.
+	 * @param array<int, array{0: int|string, 1: int|string|null}> $paths  Where each of their items is.
+	 * @param callable                                             $append Adds our whole item to the data.
+	 * @return array<int|string, mixed>
+	 */
+	private static function add_trail( array $data, array $paths, callable $append ): array {
+		$post = get_queried_object();
+		if ( ! Printer::wants( 'breadcrumb' ) || ! $post instanceof \WP_Post || null !== self::find( $data, $paths, 'breadcrumb' ) ) {
+			return $data;
+		}
+		$ours = Builder::breadcrumb( $post );
+		if ( array() === $ours ) {
+			return $data;
+		}
+		Printer::printed( 'breadcrumb' );
+		return $append( $data, 'breadcrumb', $ours );
 	}
 
 	/**
