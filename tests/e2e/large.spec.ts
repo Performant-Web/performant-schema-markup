@@ -37,20 +37,23 @@ test.describe( 'Large fixture @nightly', () => {
 		await page.goto( SCREEN );
 		await page.getByRole( 'button', { name: 'Check now' } ).click();
 
+		// Each change of `done` is one batch. An empty list would make Math.max() -Infinity and pass,
+		// so the count is checked first: 2,000 checked pages at 20 or fewer per batch is at least 100.
 		const batches: number[] = [];
 		let last = 0;
-		let now: Progress = progress();
-		const deadline = Date.now() + 3_000_000;
-		while ( now.running && Date.now() < deadline ) {
-			runDueCron();
-			now = progress();
-			if ( now.done > last ) {
-				batches.push( now.done - last );
-				last = now.done;
-			}
-		}
-		expect( now.running, 'the run ended' ).toBe( false );
+		await expect
+			.poll( () => {
+				runDueCron();
+				const now = progress();
+				if ( now.done > last ) {
+					batches.push( now.done - last );
+					last = now.done;
+				}
+				return now.running;
+			}, { timeout: 3_000_000, intervals: [ 1_000 ] } )
+			.toBe( false );
 		console.log( `Batch sizes: ${ batches.join( ',' ) }` );
+		expect( batches.length, 'batches seen' ).toBeGreaterThanOrEqual( 100 );
 		expect( Math.max( ...batches ), 'pages in the largest batch' ).toBeLessThanOrEqual( 20 );
 
 		const state = JSON.parse( testsCli( `wp eval 'echo wp_json_encode( get_option( "perfschema_state" ) );'` ) );
