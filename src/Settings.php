@@ -45,13 +45,14 @@ final class Settings {
 	public static function defaults(): array {
 		$off = array_fill_keys( self::KINDS, 0 );
 		return array(
-			'enabled'       => 0,
-			'kinds'         => $off,
-			'ready'         => $off,
-			'article_types' => array( 'post' => 'A' ),
-			'org_name'      => 0,
-			'left_out'      => array(),
-			'on_once'       => 0,
+			'enabled'        => 0,
+			'kinds'          => $off,
+			'ready'          => $off,
+			'article_types'  => array( 'post' => 'A' ),
+			'org_name'       => 0,
+			'left_out'       => array(),
+			'on_once'        => 0,
+			'check_archives' => 0,
 		);
 	}
 
@@ -68,6 +69,7 @@ final class Settings {
 		foreach ( array( 'kinds', 'ready' ) as $key ) {
 			$settings[ $key ] = array_replace( $defaults[ $key ], is_array( $settings[ $key ] ) ? $settings[ $key ] : array() );
 		}
+		$settings['check_archives'] = empty( $settings['check_archives'] ) ? 0 : 1;
 		foreach ( array( 'article_types', 'left_out' ) as $key ) {
 			$settings[ $key ] = is_array( $settings[ $key ] ) ? $settings[ $key ] : array();
 		}
@@ -182,6 +184,17 @@ final class Settings {
 	public static function set_enabled( bool $on ): void {
 		$settings            = self::get();
 		$settings['enabled'] = $on ? 1 : 0;
+		self::save( $settings );
+	}
+
+	/**
+	 * Include category, tag and other term archive pages in the check (F12).
+	 *
+	 * @param bool $on Whether they are.
+	 */
+	public static function set_check_archives( bool $on ): void {
+		$settings                   = self::get();
+		$settings['check_archives'] = $on ? 1 : 0;
 		self::save( $settings );
 	}
 
