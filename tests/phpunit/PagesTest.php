@@ -9,6 +9,7 @@ namespace Performant\SchemaMarkup\Tests;
 
 use Performant\SchemaMarkup\Lifecycle;
 use Performant\SchemaMarkup\Pages;
+use Performant\SchemaMarkup\Settings;
 use WP_UnitTestCase;
 
 require_once dirname( __DIR__ ) . '/fixtures/schema/fixture.php';
@@ -45,6 +46,7 @@ class PagesTest extends WP_UnitTestCase {
 
 	public function tear_down(): void {
 		remove_all_filters( 'perfschema_max_urls' );
+		remove_all_filters( 'perfschema_max_archives' );
 		remove_all_filters( 'pre_http_request' );
 		parent::tear_down();
 	}
@@ -249,5 +251,134 @@ class PagesTest extends WP_UnitTestCase {
 		$counts = Pages::counts();
 		$this->assertSame( Pages::STATUSES, array_keys( $counts ) );
 		$this->assertSame( 1, $counts['error'] );
+	}
+
+	/**
+	 * A category with published posts, and the setting on.
+	 *
+	 * @param int    $posts How many published posts it holds.
+	 * @param string $name  The category's name.
+	 * @return \WP_Term
+	 */
+	private function category( int $posts, string $name = 'Notes' ): \WP_Term {
+		$term = self::factory()->category->create_and_get( array( 'name' => $name ) );
+		for ( $i = 0; $i < $posts; $i++ ) {
+			self::factory()->post->create( array( 'post_category' => array( $term->term_id ) ) );
+		}
+		return $term;
+	}
+
+	private function terms( array $inv ): array {
+		return array_values( array_filter( $inv['pages'], static fn( $p ) => 'term' === $p['object_type'] ) );
+	}
+
+	public function test_archives_off_adds_nothing(): void {
+		$this->category( 2 );
+		$inv = Pages::inventory();
+		$this->assertSame( array(), $this->terms( $inv ) );
+		Settings::set_check_archives( true );
+		$on    = Pages::inventory();
+		$terms = $this->terms( $on );
+		$this->assertNotEmpty( $terms );
+		$this->assertCount( count( $inv['pages'] ) + count( $terms ), $on['pages'] );
+		$this->assertSame( $inv['total'] + count( $terms ), $on['total'] );
+	}
+
+	public function test_archives_on_lists_a_term_after_every_post(): void {
+		Settings::set_check_archives( true );
+		$term = $this->category( 2 );
+		$inv  = Pages::inventory();
+		$list = $this->terms( $inv );
+		$this->assertNotEmpty( $list );
+		$mine = array_values( array_filter( $list, static fn( $p ) => $p['object_id'] === $term->term_id ) );
+		$this->assertCount( 1, $mine );
+		$this->assertSame( 'category', $mine[0]['post_type'] );
+		$this->assertSame( get_term_link( $term ), $mine[0]['url'] );
+		$this->assertSame( 'term', end( $inv['pages'] )['object_type'] );
+		$first_term = array_search( 'term', array_column( $inv['pages'], 'object_type' ), true );
+		$this->assertNotContains( 'post', array_slice( array_column( $inv['pages'], 'object_type' ), $first_term ) );
+	}
+
+	public function test_archives_need_a_published_post_without_a_password(): void {
+		Settings::set_check_archives( true );
+		$draft = self::factory()->category->create();
+		self::factory()->post->create(
+			array(
+				'post_status'   => 'draft',
+				'post_category' => array( $draft ),
+			)
+		);
+		$tag_private = self::factory()->tag->create();
+		$tag_pass    = self::factory()->tag->create();
+		self::factory()->post->create(
+			array(
+				'post_status' => 'private',
+				'tags_input'  => array( $tag_private ),
+			)
+		);
+		self::factory()->post->create(
+			array(
+				'post_password' => 'x',
+				'tags_input'    => array( $tag_pass ),
+			)
+		);
+		$ids = array_column( $this->terms( Pages::inventory() ), 'object_id' );
+		$this->assertNotContains( $draft, $ids );
+		$this->assertNotContains( $tag_private, $ids );
+		$this->assertNotContains( $tag_pass, $ids );
+	}
+
+	public function test_archive_cap_and_order(): void {
+		Settings::set_check_archives( true );
+		$big   = $this->category( 5, 'Big' );
+		$small = array();
+		for ( $i = 0; $i < 59; $i++ ) {
+			$t = self::factory()->category->create();
+			self::factory()->post->create( array( 'post_category' => array( $t ) ) );
+			$small[] = $t;
+		}
+		$ids = array_column( $this->terms( Pages::inventory() ), 'object_id' );
+		$this->assertCount( 50, $ids );
+		$mine = array_values( array_intersect( $ids, $small ) );
+		$this->assertLessThan( array_search( $mine[0], $ids, true ), array_search( $big->term_id, $ids, true ) );
+		$sorted = $mine;
+		sort( $sorted );
+		$this->assertSame( $sorted, $mine );
+
+		add_filter( 'perfschema_max_archives', '__return_zero' );
+		$this->assertSame( array(), $this->terms( Pages::inventory() ) );
+		remove_all_filters( 'perfschema_max_archives' );
+	}
+
+	public function test_archives_come_after_the_url_cap_has_room(): void {
+		Settings::set_check_archives( true );
+		$this->category( 2 );
+		add_filter( 'perfschema_max_urls', static fn() => 5 );
+		$inv = Pages::inventory();
+		$this->assertCount( 5, $inv['pages'] );
+		$this->assertSame( array(), $this->terms( $inv ) );
+	}
+
+	public function test_resolve_a_term_archive(): void {
+		$this->set_permalink_structure( '/%postname%/' );
+		$term = $this->category( 2 );
+		$link = (string) get_term_link( $term );
+		// Off: v0.1's answer, which is never a term (with plain permalinks a `?cat=` address is the home page's).
+		$this->assertNotSame( 'term', Pages::resolve( $link )['object_type'] ?? null );
+
+		Settings::set_check_archives( true );
+		$entry = Pages::resolve( add_query_arg( 'utm', 'x', $link ) );
+		$this->assertIsArray( $entry );
+		$this->assertSame( $link, $entry['url'] );
+		$this->assertSame( 'term', $entry['object_type'] );
+
+		$tag = self::factory()->tag->create_and_get( array( 'name' => 'Pages' ) );
+		self::factory()->post->create( array( 'tags_input' => array( $tag->term_id ) ) );
+		$tag_link = (string) get_term_link( $tag );
+		$this->assertIsArray( Pages::resolve( $tag_link ) );
+		$this->assertNull( Pages::resolve( add_query_arg( 'paged', 2, $tag_link ) ) );
+		if ( false === strpos( $tag_link, '?' ) ) {
+			$this->assertNull( Pages::resolve( trailingslashit( $tag_link ) . 'page/2/' ) );
+		}
 	}
 }

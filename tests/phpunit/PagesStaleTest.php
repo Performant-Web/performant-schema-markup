@@ -248,4 +248,75 @@ class PagesStaleTest extends WP_UnitTestCase {
 
 		$this->assertNull( Pages::site_stale() );
 	}
+
+	/**
+	 * A category with one published post and a tracked term row.
+	 *
+	 * @return array{term:\WP_Term,url:string,post:int}
+	 */
+	private function tracked_term(): array {
+		\Performant\SchemaMarkup\Settings::set_check_archives( true );
+		$term = self::factory()->category->create_and_get();
+		$post = self::factory()->post->create( array( 'post_category' => array( $term->term_id ) ) );
+		$url  = (string) get_term_link( $term );
+		Pages::save(
+			array(
+				'url'         => $url,
+				'object_type' => 'term',
+				'object_id'   => $term->term_id,
+				'post_type'   => 'category',
+				'status'      => 'ok',
+				'checked'     => gmdate( 'Y-m-d H:i:s' ),
+			)
+		);
+		return array(
+			'term' => $term,
+			'url'  => $url,
+			'post' => $post,
+		);
+	}
+
+	public function test_deleting_a_term_deletes_its_row(): void {
+		$t = $this->tracked_term();
+		wp_delete_term( $t['term']->term_id, 'category' );
+		$this->assertNull( $this->stale_of( $t['url'] ) );
+	}
+
+	public function test_editing_a_term_marks_its_row_stale(): void {
+		$t = $this->tracked_term();
+		wp_update_term( $t['term']->term_id, 'category', array( 'description' => 'New' ) );
+		$this->assertSame( 1, $this->stale_of( $t['url'] ) );
+	}
+
+	public function test_changing_a_posts_categories_marks_old_and_new_terms_stale_in_one_query(): void {
+		$old = $this->tracked_term();
+		$new = $this->tracked_term();
+		$this->assertSame( 0, $this->stale_of( $new['url'] ) );
+		$count = $this->count_our_queries(
+			function () use ( $old, $new ) {
+				wp_update_post(
+					array(
+						'ID'            => $old['post'],
+						'post_category' => array( $new['term']->term_id ),
+					)
+				);
+				\Performant\SchemaMarkup\Archives::flush();
+			}
+		);
+		$this->assertLessThanOrEqual( 1, $count );
+		$this->assertSame( 1, $this->stale_of( $old['url'] ) );
+		$this->assertSame( 1, $this->stale_of( $new['url'] ) );
+	}
+
+	public function test_with_archives_off_term_changes_make_no_queries_of_ours(): void {
+		$t = $this->tracked_term();
+		\Performant\SchemaMarkup\Settings::set_check_archives( false );
+		$count = $this->count_our_queries(
+			function () use ( $t ) {
+				wp_update_term( $t['term']->term_id, 'category', array( 'description' => 'New' ) );
+				wp_delete_term( $t['term']->term_id, 'category' );
+			}
+		);
+		$this->assertSame( 0, $count );
+	}
 }
