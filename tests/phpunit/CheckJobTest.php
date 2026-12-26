@@ -134,7 +134,7 @@ class CheckJobTest extends WP_UnitTestCase {
 		$this->seed();
 		CheckJob::run_to_end();
 		$plan = get_option( 'perfschema_state' )['plan'];
-		$this->assertSame( array( 'article', 'organization', 'product' ), array_keys( $plan ) );
+		$this->assertSame( array( 'article', 'organization', 'product', 'social' ), array_keys( $plan ) );
 
 		update_option( 'perfschema_state', array( 'plan' => array( 'kept' => true ) ), false );
 		$this->assertTrue( CheckJob::start() );

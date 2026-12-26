@@ -12,6 +12,8 @@ use Performant\SchemaMarkup\EventLog;
 use Performant\SchemaMarkup\Jobs;
 use Performant\SchemaMarkup\Pages;
 use Performant\SchemaMarkup\Plan;
+use Performant\SchemaMarkup\PlanCards;
+use Performant\SchemaMarkup\Output\SocialCards;
 use Performant\SchemaMarkup\Settings;
 use WP_Error;
 
@@ -79,6 +81,9 @@ final class Runner {
 		foreach ( array_intersect( self::sample_kinds( $page ), Settings::KINDS ) as $kind ) {
 			// The page just read is now the sample of its type, so its answer counts (SPEC F4).
 			Plan::add_sample( $kind, $row['url'], $row['post_type'] );
+			if ( 'social' === $kind ) {
+				PlanCards::update_group( $row );
+			}
 			Plan::recompute_left_out( $kind );
 		}
 		return $row;
@@ -92,22 +97,29 @@ final class Runner {
 	 */
 	private static function sample_kinds( array $page ): array {
 		if ( 'home' === ( $page['object_type'] ?? '' ) ) {
-			return array( 'organization' );
+			return array( 'organization', 'social' );
 		}
-		return array_values( array_map( 'strval', (array) ( $page['sample'] ?? array() ) ) );
+		$kinds = array_values( array_map( 'strval', (array) ( $page['sample'] ?? array() ) ) );
+		// The article and product sample pages are also the social sample pages (SPEC F8).
+		return array_intersect( $kinds, array( 'article', 'product' ) ) ? array_merge( $kinds, array( 'social' ) ) : $kinds;
 	}
 
 	/**
 	 * Whether each shown property of what we would print for a sample page is on the page (SPEC F4).
 	 *
 	 * @param string[]             $kinds Kinds the page is a sample page of.
-	 * @param int                  $id    Post ID.
+	 * @param array<string, mixed> $row   The row so far: its post ID, post type and object type.
 	 * @param array<string, mixed> $page  Extractor::extract()'s result.
 	 * @return array<string, array<string, string>>
 	 */
-	private static function shown( array $kinds, int $id, array $page ): array {
+	private static function shown( array $kinds, array $row, array $page ): array {
 		$out = array();
+		$id  = (int) $row['object_id'];
 		foreach ( $kinds as $kind ) {
+			if ( 'social' === $kind ) {
+				$out[ $kind ] = self::shown_cards( $row, $page );
+				continue;
+			}
 			$item       = Plan::ours_for( $kind, $id );
 			$properties = 'product' === $kind ? array( 'brand' ) : Rules::SHOWN[ $kind ];
 			if ( 'organization' === $kind ) {
@@ -121,6 +133,29 @@ final class Runner {
 				} else {
 					$out[ $kind ][ $property ] = Visible::is_shown( $property, $value, (string) $page['text'], (array) $page['images'] ) ? 'shown' : 'not_shown';
 				}
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Whether each card tag we could print for a sample page that shows text or an image is on the page (SPEC F8).
+	 *
+	 * @param array<string, mixed> $row  The row so far.
+	 * @param array<string, mixed> $page Extractor::extract()'s result.
+	 * @return array<string, string>
+	 */
+	private static function shown_cards( array $row, array $page ): array {
+		$group = PlanCards::group_of( (string) $row['object_type'], (string) $row['post_type'] );
+		$post  = 'front' === $group ? null : get_post( (int) $row['object_id'] );
+		$tags  = SocialCards::values( $group, $post instanceof \WP_Post ? $post : null );
+		$out   = array();
+		foreach ( Rules::SHOWN['social'] as $name ) {
+			$property = false !== strpos( $name, 'image' ) ? 'image' : 'headline';
+			if ( ! isset( $tags[ $name ] ) ) {
+				$out[ $name ] = 'no_value';
+			} else {
+				$out[ $name ] = Visible::is_shown( $property, $tags[ $name ], (string) $page['text'], (array) $page['images'] ) ? 'shown' : 'not_shown';
 			}
 		}
 		return $out;
@@ -164,7 +199,7 @@ final class Runner {
 
 		$known = array_values( array_intersect( $kinds, Settings::KINDS ) );
 		if ( array() !== $known ) {
-			$detail['shown'] = self::shown( $known, $row['object_id'], $page );
+			$detail['shown'] = self::shown( $known, $row, $page );
 		}
 		if ( in_array( 'breadcrumb', $kinds, true ) ) {
 			// Names are used for the match only and are not stored (SPEC F9).

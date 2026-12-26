@@ -97,6 +97,7 @@ final class Rules {
 		'organization'   => array( 'name', 'telephone', 'email', 'address' ),
 		'local_business' => array( 'name', 'telephone', 'address', 'priceRange', 'openingHoursSpecification' ),
 		'breadcrumb'     => array(),
+		'social'         => array( 'og:title', 'og:description', 'og:image', 'twitter:title', 'twitter:description', 'twitter:image' ),
 	);
 
 	/**

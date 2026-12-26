@@ -21,6 +21,7 @@ class SettingsTest extends WP_UnitTestCase {
 		'article'      => 0,
 		'organization' => 0,
 		'product'      => 0,
+		'social'       => 0,
 	);
 
 	public function set_up(): void {
@@ -87,6 +88,7 @@ class SettingsTest extends WP_UnitTestCase {
 				'article_types'  => array( 'post' => 'A' ),
 				'org_name'       => 0,
 				'left_out'       => array(),
+				'cards'          => array(),
 				'on_once'        => 0,
 				'check_archives' => 0,
 			),
@@ -319,11 +321,19 @@ class SettingsTest extends WP_UnitTestCase {
 			}
 		}
 		Settings::set_left_out( 'article', 'author', 'hand' );
+		$cards = array(
+			'front'   => 1023,
+			'product' => 1023,
+		);
+		foreach ( array_keys( Settings::get()['article_types'] ) as $type ) {
+			$cards[ $type ] = 1023;
+		}
+		Settings::set_cards( $cards );
 		update_option( 'perfschema_db_version', Lifecycle::DB_VERSION, true );
 		$this->assertCount( 20, Settings::get()['article_types'] );
 
 		$bytes = strlen( serialize( get_option( Settings::OPTION ) ) ) + strlen( serialize( get_option( 'perfschema_db_version' ) ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- Measuring the stored size.
-		$this->assertLessThan( 1500, $bytes );
+		$this->assertLessThan( 2400, $bytes );
 	}
 
 	public function test_check_archives_defaults_off_and_is_zero_or_one(): void {

@@ -216,7 +216,7 @@ final class PlanRows {
 	 *
 	 * @param array<string,mixed>|null $row The stored row.
 	 */
-	private static function unreadable( ?array $row ): ?string {
+	public static function unreadable( ?array $row ): ?string {
 		if ( null === $row || 'failed' === ( $row['status'] ?? '' ) ) {
 			return 'failed';
 		}
