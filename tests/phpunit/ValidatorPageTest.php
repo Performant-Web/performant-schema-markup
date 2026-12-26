@@ -347,4 +347,38 @@ class ValidatorPageTest extends WP_UnitTestCase {
 			);
 		}
 	}
+
+	public function test_breadcrumb_twice_on_a_page_that_is_not_a_sample(): void {
+		$found = $this->of( $this->fixture( 'breadcrumb-twice' ), 'breadcrumb_twice' );
+		$this->assertCount( 1, $found );
+		$this->assertSame( 'warning', $found[0]['level'] );
+		$this->assertSame( 'breadcrumb', $found[0]['kind'] );
+		$this->assertTrue( $found[0]['ours'] );
+		$this->assertStringStartsWith( "This page has two breadcrumb trails: ours and Your theme or another plugin's", $found[0]['message'] );
+		$this->assertSame( 'Stop adding ours.', $found[0]['fix'] );
+	}
+
+	public function test_breadcrumb_twice_is_not_raised_on_a_sample_page(): void {
+		$this->assertSame( array(), $this->of( $this->fixture( 'breadcrumb-twice', array( 'is_sample' => true ) ), 'breadcrumb_twice' ) );
+	}
+
+	public function test_two_trails_from_other_sources_are_not_breadcrumb_twice(): void {
+		$trail  = array(
+			'@type'           => 'BreadcrumbList',
+			'itemListElement' => array(
+				array(
+					'@type'    => 'ListItem',
+					'position' => 1,
+					'name'     => 'Home',
+				),
+				array(
+					'@type'    => 'ListItem',
+					'position' => 2,
+					'name'     => 'Hello',
+				),
+			),
+		);
+		$result = $this->page( array( $trail, $trail ), '', array(), array( 'yoast', 'rank_math' ) );
+		$this->assertSame( array(), $this->of( $result, 'breadcrumb_twice' ) );
+	}
 }

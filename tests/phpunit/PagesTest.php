@@ -114,7 +114,9 @@ class PagesTest extends WP_UnitTestCase {
 		$this->assertSame( 12, $inv['total'] );
 		$this->assertSame( 'home', $inv['pages'][0]['object_type'] );
 		$this->assertSame( end( $this->seed['posts'] ), $inv['pages'][1]['object_id'] );
-		$this->assertSame( array( 'article' ), $inv['pages'][1]['sample'] );
+		$this->assertSame( array( 'article', 'breadcrumb' ), $inv['pages'][1]['sample'] );
+		$by_id = array_column( $inv['pages'], null, 'object_id' );
+		$this->assertSame( array( 'breadcrumb' ), $by_id[ end( $this->seed['pages'] ) ]['sample'] );
 		$this->assertSame( end( $this->seed['products'] ), $inv['pages'][2]['object_id'] );
 		$this->assertSame( array( 'product' ), $inv['pages'][2]['sample'] );
 		foreach ( array( 'shop', 'cart', 'checkout', 'myaccount' ) as $page ) {
@@ -149,6 +151,7 @@ class PagesTest extends WP_UnitTestCase {
 		$inv = Pages::inventory();
 		$this->assertCount( 3, $inv['pages'] );
 		$this->assertSame( 12, $inv['total'] );
+		$this->assertSame( array( array(), array( 'article', 'breadcrumb' ), array( 'product' ) ), array_column( $inv['pages'], 'sample' ) );
 	}
 
 	public function test_static_front_page(): void {

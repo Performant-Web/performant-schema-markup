@@ -52,7 +52,38 @@ final class Validator {
 		if ( ! empty( $context['is_product'] ) && ! in_array( 'product', array_column( $items, 'kind' ), true ) ) {
 			$findings[] = self::page_finding( 'missing_item', 'warning', 'product' );
 		}
+		if ( empty( $context['is_sample'] ) ) {
+			array_push( $findings, ...self::breadcrumb_twice( $items ) );
+		}
 		return self::summary( $findings, $items );
+	}
+
+	/**
+	 * One warning when a page that is not a sample page has a breadcrumb trail of ours and one of another source (SPEC F9).
+	 *
+	 * @param array<int, array<string, mixed>> $items The page's items.
+	 * @return array<int, array<string, mixed>>
+	 */
+	private static function breadcrumb_twice( array $items ): array {
+		$trails = array_values( wp_list_filter( $items, array( 'kind' => 'breadcrumb' ) ) );
+		$other  = array_values( array_filter( $trails, static fn( array $item ): bool => 'ours' !== ( $item['source'] ?? '' ) ) );
+		if ( array() === $other || count( $other ) === count( $trails ) ) {
+			return array();
+		}
+		$source = (string) ( $other[0]['source'] ?? 'other' );
+		return array(
+			self::page_finding(
+				'breadcrumb_twice',
+				'warning',
+				'breadcrumb',
+				array(
+					/* translators: %s: where the other trail comes from, such as "Yoast SEO". */
+					'message' => sprintf( __( 'This page has two breadcrumb trails: ours and %s\'s.', 'performant-schema-markup' ), Rules::SOURCES[ $source ] ?? Rules::SOURCES['other'] ),
+					'fix'     => Rules::page_fix( 'breadcrumb_twice' ),
+					'ours'    => true,
+				)
+			),
+		);
 	}
 
 	/**
