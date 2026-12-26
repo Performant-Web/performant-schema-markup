@@ -320,4 +320,17 @@ class PlanTest extends WP_UnitTestCase {
 		$this->run_plan();
 		$this->assertSame( 1, Settings::get()['ready']['article'] );
 	}
+
+	public function test_switch_on_after_the_first_time_leaves_social_off(): void {
+		$this->page( 'article', array() );
+		$state                   = get_option( 'perfschema_state', array() );
+		$state['plan']['social'] = array( 'plan' => 'print' );
+		update_option( 'perfschema_state', $state, false );
+		Settings::set_ready( 'social', true );
+		Settings::set_on_once();
+		Settings::set_enabled( true );
+
+		$this->assertTrue( Plan::switch_on() );
+		$this->assertSame( 0, Settings::get()['kinds']['social'] );
+	}
 }
