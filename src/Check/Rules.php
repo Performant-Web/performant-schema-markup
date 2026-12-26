@@ -102,7 +102,7 @@ final class Rules {
 	/**
 	 * The codes of SPEC F2's "Findings that are not property rules".
 	 */
-	public const PAGE_CODES = array( 'unparsable', 'duplicate', 'not_shown_ours', 'not_shown', 'missing_item' );
+	public const PAGE_CODES = array( 'unparsable', 'duplicate', 'not_shown_ours', 'not_shown', 'missing_item', 'breadcrumb_twice' );
 
 	/**
 	 * A page status => its severity (SPEC §9), so rows sort worst first.
@@ -216,6 +216,8 @@ final class Rules {
 				return sprintf( __( '`%s` is in the structured data but isn\'t shown on the page. Google\'s guidelines say to mark up only what readers can see.', 'performant-schema-markup' ), $property );
 			case 'missing_item':
 				return __( 'This product page has no Product structured data. WooCommerce prints it only for a product that has a price or a rating.', 'performant-schema-markup' );
+			case 'breadcrumb_twice':
+				return __( 'This page has two breadcrumb trails.', 'performant-schema-markup' );
 		}
 		return '';
 	}
@@ -241,6 +243,8 @@ final class Rules {
 				return sprintf( __( 'Show it on the page, or remove it in %s.', 'performant-schema-markup' ), self::SOURCES[ $source ] ?? self::SOURCES['other'] );
 			case 'missing_item':
 				return __( 'Give the product a price.', 'performant-schema-markup' );
+			case 'breadcrumb_twice':
+				return __( 'Stop adding ours.', 'performant-schema-markup' );
 		}
 		return '';
 	}

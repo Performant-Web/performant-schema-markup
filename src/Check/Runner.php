@@ -12,6 +12,7 @@ use Performant\SchemaMarkup\EventLog;
 use Performant\SchemaMarkup\Jobs;
 use Performant\SchemaMarkup\Pages;
 use Performant\SchemaMarkup\Plan;
+use Performant\SchemaMarkup\Settings;
 use WP_Error;
 
 /**
@@ -75,7 +76,7 @@ final class Runner {
 			return new WP_Error( 'perfschema_not_a_page', __( "That address isn't a published page of this site.", 'performant-schema-markup' ), array( 'status' => 400 ) );
 		}
 		$row = self::check( $page, Fetcher::new_token() );
-		foreach ( self::sample_kinds( $page ) as $kind ) {
+		foreach ( array_intersect( self::sample_kinds( $page ), Settings::KINDS ) as $kind ) {
 			// The page just read is now the sample of its type, so its answer counts (SPEC F4).
 			Plan::add_sample( $kind, $row['url'], $row['post_type'] );
 			Plan::recompute_left_out( $kind );
@@ -137,6 +138,7 @@ final class Runner {
 				'object_id'  => $is_term ? 0 : $row['object_id'],
 				'is_product' => ! $is_term && 'product' === $row['post_type'] && class_exists( 'WooCommerce' ),
 				'today'      => current_time( 'Y-m-d' ),
+				'is_sample'  => 'home' === $row['object_type'] || array() !== $kinds,
 			)
 		);
 		$result  = self::with_cards( $result, $page );
@@ -154,8 +156,14 @@ final class Runner {
 			'marker'      => $page['marker'],
 			'not_checked' => $result['not_checked'],
 		);
-		if ( array() !== $kinds ) {
-			$detail['shown'] = self::shown( $kinds, $row['object_id'], $page );
+
+		$known = array_values( array_intersect( $kinds, Settings::KINDS ) );
+		if ( array() !== $known ) {
+			$detail['shown'] = self::shown( $known, $row['object_id'], $page );
+		}
+		if ( in_array( 'breadcrumb', $kinds, true ) ) {
+			// Names are used for the match only and are not stored (SPEC F9).
+			$detail['trail_shown'] = Trail::shown( Trail::read( (string) $answer['body'] ), (string) get_bloginfo( 'name' ) );
 		}
 		return array(
 			'status'   => $result['status'],

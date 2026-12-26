@@ -417,4 +417,24 @@ class RunnerTest extends WP_UnitTestCase {
 		$this->assertNotContains( 'missing_item', $codes );
 		$this->assertStringStartsWith( home_url(), $this->requests[0] );
 	}
+
+	public function test_a_breadcrumb_sample_page_stores_trail_shown_and_no_names(): void {
+		$entry           = $this->entry();
+		$entry['sample'] = array( 'breadcrumb' );
+		$this->answer    = $this->html( 'trail-home' );
+		Runner::check( $entry, 'tok' );
+		$row = Pages::get( $entry['url'] );
+
+		$this->assertSame( 'home', $row['detail']['trail_shown'] );
+		$this->assertArrayNotHasKey( 'shown', $row['detail'] );
+		$this->assertStringNotContainsString( 'post title', (string) wp_json_encode( $row ) );
+	}
+
+	public function test_a_page_that_is_not_a_breadcrumb_sample_has_no_trail_shown(): void {
+		$entry        = $this->entry();
+		$this->answer = $this->html( 'trail-home' );
+		Runner::check( $entry, 'tok' );
+
+		$this->assertArrayNotHasKey( 'trail_shown', Pages::get( $entry['url'] )['detail'] );
+	}
 }

@@ -49,6 +49,8 @@ final class Pages {
 			}
 		}
 
+		$pages = self::mark_newest_page( $pages, $front );
+
 		$archives = Archives::entries();
 		$room     = $cap - count( $pages );
 		$pages    = array_merge( $pages, $room > 0 ? array_slice( $archives, 0, $room ) : array() );
@@ -93,7 +95,27 @@ final class Pages {
 		if ( self::front_page_id() === $id ) {
 			return self::home_entry();
 		}
-		return self::post_entry( $id, self::sample_posts( self::front_page_id() )[ $id ] ?? array() );
+		$front = self::front_page_id();
+		$entry = self::post_entry( $id, self::sample_posts( $front )[ $id ] ?? array() );
+		return 'page' === $entry['post_type'] ? self::mark_newest_page( array( $entry ), $front )[0] : $entry;
+	}
+
+	/**
+	 * Add the `breadcrumb` sample mark to the newest published page when the entries hold it (SPEC F9).
+	 * It is never forced in ahead of the cap.
+	 *
+	 * @param array<int,array<string,mixed>> $pages Inventory entries.
+	 * @param int                            $front Static front page ID, left out.
+	 * @return array<int,array<string,mixed>>
+	 */
+	private static function mark_newest_page( array $pages, int $front ): array {
+		$id = self::newest( 'page', $front );
+		foreach ( $pages as $i => $entry ) {
+			if ( $id > 0 && 'post' === $entry['object_type'] && $id === (int) $entry['object_id'] && ! in_array( 'breadcrumb', $entry['sample'], true ) ) {
+				$pages[ $i ]['sample'][] = 'breadcrumb';
+			}
+		}
+		return $pages;
 	}
 
 	/**
@@ -545,6 +567,9 @@ final class Pages {
 			$id = self::newest( $type, $front );
 			if ( $id ) {
 				$samples[ $id ][] = $kind;
+				if ( 'article' === $kind ) {
+					$samples[ $id ][] = 'breadcrumb'; // The article sample page is also the post type's breadcrumb sample (SPEC F9).
+				}
 			}
 		}
 		return $samples;

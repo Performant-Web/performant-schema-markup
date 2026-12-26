@@ -17,7 +17,7 @@ final class Extractor {
 	private const MAX_ITEMS  = 50;
 	private const MAX_DEPTH  = 3;
 	private const SKIPPED    = array( 'NOSCRIPT', 'TEMPLATE' );
-	private const VOID       = array( 'AREA', 'BASE', 'BR', 'COL', 'EMBED', 'HR', 'IMG', 'INPUT', 'LINK', 'META', 'SOURCE', 'TRACK', 'WBR' );
+	public const VOID        = array( 'AREA', 'BASE', 'BR', 'COL', 'EMBED', 'HR', 'IMG', 'INPUT', 'LINK', 'META', 'SOURCE', 'TRACK', 'WBR' );
 	private const MAX_TAGS   = 40;
 	private const IMAGE_ATTS = array( 'src', 'srcset', 'data-src', 'data-srcset' );
 

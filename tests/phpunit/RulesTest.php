@@ -84,4 +84,10 @@ class RulesTest extends WP_UnitTestCase {
 		$text = (string) file_get_contents( dirname( __DIR__, 2 ) . '/src/data/rules.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local file.
 		$this->assertDoesNotMatchRegularExpression( '/guarantee|rank higher|boost|instant/i', $text );
 	}
+
+	public function test_breadcrumb_twice_has_a_message_and_a_fix(): void {
+		$this->assertContains( 'breadcrumb_twice', Rules::PAGE_CODES );
+		$this->assertNotSame( '', Rules::page_message( 'breadcrumb_twice' ) );
+		$this->assertNotSame( '', Rules::page_fix( 'breadcrumb_twice' ) );
+	}
 }
