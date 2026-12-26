@@ -21,8 +21,22 @@ $perfschema_fields = array(
 	'region'         => array( __( 'Region', 'performant-schema-markup' ), 100, 'text' ),
 	'postal_code'    => array( __( 'Postcode', 'performant-schema-markup' ), 20, 'text' ),
 );
-$perfschema_logo   = is_array( $perfschema_org['logo'] ) ? $perfschema_org['logo'] : array();
-$perfschema_links  = array_pad( array_slice( array_map( 'strval', (array) $perfschema_org['same_as'] ), 0, 10 ), 10, '' );
+$perfschema_types  = array(
+	''              => __( 'None', 'performant-schema-markup' ),
+	'LocalBusiness' => __( 'Local business', 'performant-schema-markup' ),
+	'Store'         => __( 'Store', 'performant-schema-markup' ),
+	'Restaurant'    => __( 'Restaurant', 'performant-schema-markup' ),
+);
+$perfschema_hours  = array_slice( (array) $perfschema_org['opening_hours'], 0, 14 );
+if ( count( $perfschema_hours ) < 14 ) {
+	$perfschema_hours[] = array(
+		'days'   => array(),
+		'opens'  => '',
+		'closes' => '',
+	);
+}
+$perfschema_logo  = is_array( $perfschema_org['logo'] ) ? $perfschema_org['logo'] : array();
+$perfschema_links = array_pad( array_slice( array_map( 'strval', (array) $perfschema_org['same_as'] ), 0, 10 ), 10, '' );
 ?>
 <h2><?php esc_html_e( 'Organisation details', 'performant-schema-markup' ); ?></h2>
 <form data-perfschema-organization novalidate>
@@ -50,6 +64,42 @@ $perfschema_links  = array_pad( array_slice( array_map( 'strval', (array) $perfs
 				</tr>
 			<?php endif; ?>
 		<?php endforeach; ?>
+		<tr data-perfschema-field="business_type">
+			<th scope="row"><label for="perfschema-org-business-type"><?php esc_html_e( 'Business type', 'performant-schema-markup' ); ?></label></th>
+			<td>
+				<select id="perfschema-org-business-type" name="business_type">
+					<?php foreach ( $perfschema_types as $perfschema_value => $perfschema_label ) : ?>
+						<option value="<?php echo esc_attr( $perfschema_value ); ?>"<?php selected( $perfschema_value, (string) $perfschema_org['business_type'] ); ?>><?php echo esc_html( $perfschema_label ); ?></option>
+					<?php endforeach; ?>
+				</select>
+				<p class="description" data-perfschema-field-note hidden></p>
+			</td>
+		</tr>
+		<tr data-perfschema-field="price_range">
+			<th scope="row"><label for="perfschema-org-price-range"><?php esc_html_e( 'Price range', 'performant-schema-markup' ); ?></label></th>
+			<td>
+				<input type="text" class="regular-text" id="perfschema-org-price-range" name="price_range" maxlength="99" value="<?php echo esc_attr( (string) $perfschema_org['price_range'] ); ?>">
+				<p class="description" data-perfschema-field-note hidden></p>
+			</td>
+		</tr>
+		<tr data-perfschema-field="opening_hours">
+			<th scope="row"><?php esc_html_e( 'Opening hours', 'performant-schema-markup' ); ?></th>
+			<td>
+				<?php foreach ( $perfschema_hours as $perfschema_i => $perfschema_row ) : ?>
+					<fieldset data-perfschema-hours-row>
+						<legend class="screen-reader-text">
+							<?php /* translators: %d: row number. */ echo esc_html( sprintf( __( 'Opening hours, row %d', 'performant-schema-markup' ), $perfschema_i + 1 ) ); ?>
+						</legend>
+						<?php foreach ( \Performant\SchemaMarkup\OpeningHours::DAYS as $perfschema_day ) : ?>
+							<label><input type="checkbox" name="hours[<?php echo (int) $perfschema_i; ?>][days][]" value="<?php echo esc_attr( $perfschema_day ); ?>"<?php checked( in_array( $perfschema_day, (array) $perfschema_row['days'], true ) ); ?>> <?php echo esc_html( substr( $perfschema_day, 0, 3 ) ); ?></label>
+						<?php endforeach; ?>
+						<label><?php esc_html_e( 'Opens', 'performant-schema-markup' ); ?> <input type="time" data-perfschema-opens name="hours[<?php echo (int) $perfschema_i; ?>][opens]" value="<?php echo esc_attr( (string) $perfschema_row['opens'] ); ?>"></label>
+						<label><?php esc_html_e( 'Closes', 'performant-schema-markup' ); ?> <input type="time" data-perfschema-closes name="hours[<?php echo (int) $perfschema_i; ?>][closes]" value="<?php echo esc_attr( (string) $perfschema_row['closes'] ); ?>"></label>
+					</fieldset>
+				<?php endforeach; ?>
+				<p class="description" data-perfschema-field-note hidden></p>
+			</td>
+		</tr>
 		<tr data-perfschema-field="logo">
 			<th scope="row"><?php esc_html_e( 'Logo', 'performant-schema-markup' ); ?></th>
 			<td>

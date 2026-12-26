@@ -77,9 +77,20 @@
 		const button = form.querySelector( '[type="submit"]' );
 		const message = form.querySelector( '[data-perfschema-org-message]' );
 		const data = new window.FormData( form );
-		const body = { same_as: data.getAll( 'same_as[]' ).filter( Boolean ) };
+		const body = {
+			same_as: data.getAll( 'same_as[]' ).filter( Boolean ),
+			opening_hours: Array.from(
+				form.querySelectorAll( '[data-perfschema-hours-row]' )
+			).map( ( row ) => ( {
+				days: Array.from(
+					row.querySelectorAll( 'input[type="checkbox"]:checked' )
+				).map( ( box ) => box.value ),
+				opens: row.querySelector( '[data-perfschema-opens]' ).value,
+				closes: row.querySelector( '[data-perfschema-closes]' ).value,
+			} ) ),
+		};
 		data.forEach( ( value, key ) => {
-			if ( 'same_as[]' !== key ) {
+			if ( 'same_as[]' !== key && ! key.startsWith( 'hours' ) ) {
 				body[ key ] = value;
 			}
 		} );

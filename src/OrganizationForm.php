@@ -23,7 +23,10 @@ final class OrganizationForm {
 		'locality'       => 100,
 		'region'         => 100,
 		'postal_code'    => 20,
+		'price_range'    => 99,
 	);
+
+	private const BUSINESS_TYPES = array( '', 'LocalBusiness', 'Store', 'Restaurant' );
 
 	private const ADDRESS_FIELDS = array( 'street_address', 'locality', 'region', 'postal_code', 'country' );
 
@@ -47,6 +50,9 @@ final class OrganizationForm {
 			'region'         => '',
 			'postal_code'    => '',
 			'country'        => '',
+			'business_type'  => '',
+			'price_range'    => '',
+			'opening_hours'  => array(),
 		);
 	}
 
@@ -110,6 +116,21 @@ final class OrganizationForm {
 			return self::refuse( 'country', __( 'The country field must be a two-letter country code.', 'performant-schema-markup' ) );
 		}
 		$details['country'] = $country;
+
+		$type = self::text( $input['business_type'] ?? '' );
+		if ( ! in_array( $type, self::BUSINESS_TYPES, true ) ) {
+			return self::refuse( 'business_type', __( 'Choose a business type from the list.', 'performant-schema-markup' ) );
+		}
+		if ( '' !== $type && '' === $details['street_address'] && '' === $details['postal_code'] ) {
+			return self::refuse( 'business_type', __( 'A local business needs an address.', 'performant-schema-markup' ) );
+		}
+		$details['business_type'] = $type;
+
+		$hours = OpeningHours::validate( $input['opening_hours'] ?? array() );
+		if ( is_wp_error( $hours ) ) {
+			return $hours;
+		}
+		$details['opening_hours'] = $hours;
 
 		$links = self::links( $input['same_as'] ?? array() );
 		if ( is_wp_error( $links ) ) {

@@ -13,6 +13,7 @@ use Performant\SchemaMarkup\Jobs;
 use Performant\SchemaMarkup\Jobs\CheckJob;
 use Performant\SchemaMarkup\Lifecycle;
 use Performant\SchemaMarkup\Rest;
+use Performant\SchemaMarkup\Settings;
 use WP_REST_Request;
 use WP_UnitTestCase;
 
@@ -245,5 +246,27 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertCount( 1, $rows );
 		$this->assertSame( 'term', $rows[0]['object_type'] );
 		$this->assertSame( 'perfschema_bad_object_type', $this->call( 'GET', '/pages', array( 'object_type' => 'bogus' ) )->get_data()['code'] );
+	}
+
+	public function test_organization_route_stores_business_fields_and_refuses_with_the_field(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$request = new WP_REST_Request( 'POST', '/' . Rest::NAMESPACE . '/organization' );
+		$request->set_body_params(
+			array(
+				'name'           => 'Acme',
+				'business_type'  => 'Restaurant',
+				'street_address' => '1 High St',
+				'price_range'    => '$$',
+			)
+		);
+		$this->assertSame( 200, rest_do_request( $request )->get_status() );
+		$this->assertSame( 'Restaurant', Settings::organization()['business_type'] );
+
+		$bad = new WP_REST_Request( 'POST', '/' . Rest::NAMESPACE . '/organization' );
+		$bad->set_body_params( array( 'business_type' => 'Store' ) );
+		$response = rest_do_request( $bad );
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'business_type', $response->get_data()['data']['field'] );
+		$this->assertSame( 'Restaurant', Settings::organization()['business_type'] );
 	}
 }
