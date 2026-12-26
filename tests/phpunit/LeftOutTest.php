@@ -7,6 +7,8 @@
 
 namespace Performant\SchemaMarkup\Tests;
 
+use Performant\SchemaMarkup\Check\Fetcher;
+use Performant\SchemaMarkup\Check\Runner;
 use Performant\SchemaMarkup\Lifecycle;
 use Performant\SchemaMarkup\LeftOut;
 use Performant\SchemaMarkup\Pages;
@@ -234,5 +236,57 @@ class LeftOutTest extends WP_UnitTestCase {
 		$this->assertSame( array( 'openingHoursSpecification' => 'found' ), Settings::left_out( 'organization' ) );
 		$this->assertNull( LeftOut::invalid( 'organization', 'priceRange' ) );
 		$this->assertNull( LeftOut::invalid( 'organization', 'openingHoursSpecification' ) );
+	}
+
+	public function test_social_left_out_is_the_two_descriptions_when_the_theme_shows_no_excerpt(): void {
+		$image = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
+		$id    = self::factory()->post->create(
+			array(
+				'post_title'   => 'Anvil news',
+				'post_excerpt' => 'An excerpt the theme never prints.',
+			)
+		);
+		set_post_thumbnail( $id, $image );
+		$body = '<html><head><title>Anvil news</title></head><body><h1>Anvil news</h1><img src="' . esc_url( (string) wp_get_attachment_image_url( $image, 'full' ) ) . '"></body></html>';
+		remove_all_filters( 'pre_http_request' );
+		add_filter(
+			'pre_http_request',
+			static fn() => array(
+				'headers'  => array(),
+				'body'     => $body,
+				'response' => array(
+					'code'    => 200,
+					'message' => '',
+				),
+				'cookies'  => array(),
+				'filename' => null,
+			)
+		);
+		Fetcher::set_last( 0.0 );
+		$page = array(
+			'url'         => (string) get_permalink( $id ),
+			'object_type' => 'post',
+			'object_id'   => $id,
+			'post_type'   => 'post',
+			'modified'    => get_post_field( 'post_modified_gmt', $id ),
+			'sample'      => array( 'article' ),
+		);
+		$row  = Runner::check( $page, 'tok' );
+		$this->assertSame(
+			array(
+				'og:title'            => 'shown',
+				'og:description'      => 'not_shown',
+				'og:image'            => 'shown',
+				'twitter:title'       => 'shown',
+				'twitter:description' => 'not_shown',
+				'twitter:image'       => 'shown',
+			),
+			$row['detail']['shown']['social']
+		);
+
+		Plan::on_run_finished( array( $page ) );
+		$list = array_keys( Settings::left_out( 'social' ) );
+		sort( $list );
+		$this->assertSame( array( 'og:description', 'twitter:description' ), $list );
 	}
 }

@@ -302,4 +302,44 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertSame( 400, $response->get_status() );
 		$this->assertSame( 'perfschema_invalid_field', $response->get_data()['code'] );
 	}
+
+	public function test_social_switch_is_refused_when_leave_and_accepted_when_print(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$state = array( 'plan' => array( 'social' => array( 'plan' => 'leave' ) ) );
+		update_option( 'perfschema_state', $state, false );
+		$this->assertSame( 409, $this->call( 'POST', '/settings', array( 'kinds' => array( 'social' => 1 ) ) )->get_status() );
+
+		$state['plan']['social']['plan'] = 'print';
+		update_option( 'perfschema_state', $state, false );
+		Settings::set_ready( 'social', true );
+		$this->assertSame( 200, $this->call( 'POST', '/settings', array( 'kinds' => array( 'social' => 1 ) ) )->get_status() );
+	}
+
+	public function test_leave_it_out_of_social_takes_a_card_tag_and_refuses_others(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$ok = $this->call(
+			'POST',
+			'/settings',
+			array(
+				'leave_it_out' => array(
+					'kind'     => 'social',
+					'property' => 'og:title',
+				),
+			)
+		);
+		$this->assertSame( 200, $ok->get_status() );
+
+		$bad = $this->call(
+			'POST',
+			'/settings',
+			array(
+				'leave_it_out' => array(
+					'kind'     => 'social',
+					'property' => 'headline',
+				),
+			)
+		);
+		$this->assertSame( 400, $bad->get_status() );
+		$this->assertSame( 'perfschema_invalid_field', $bad->get_data()['code'] );
+	}
 }

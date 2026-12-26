@@ -36,10 +36,14 @@ class PlanCardsTest extends WP_UnitTestCase {
 	 *
 	 * @param string[] $theirs Tags another source prints.
 	 * @param string   $status Row status.
+	 * @param bool     $image  Whether the post has a featured image.
 	 * @return array<int, array<string, mixed>>
 	 */
-	private function pages( array $theirs, string $status = 'ok' ): array {
-		$id  = self::factory()->post->create( array( 'post_excerpt' => 'Text' ) );
+	private function pages( array $theirs, string $status = 'ok', bool $image = false ): array {
+		$id = self::factory()->post->create( array( 'post_excerpt' => 'Text' ) );
+		if ( $image ) {
+			set_post_thumbnail( $id, self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' ) );
+		}
 		$url = (string) get_permalink( $id );
 		Pages::save(
 			array(
@@ -125,6 +129,14 @@ class PlanCardsTest extends WP_UnitTestCase {
 		$this->assertSame( 1, Settings::get()['ready']['social'] );
 	}
 
+	public function test_complete_lists_exactly_the_tags_ours_adds(): void {
+		Plan::on_run_finished( $this->pages( array( 'og:title', 'og:image' ), 'ok', true ) );
+		$this->assertSame(
+			array( 'og:type', 'og:url', 'og:site_name', 'og:description', 'twitter:card', 'twitter:title', 'twitter:description', 'twitter:image' ),
+			Plan::stored()['social']['adds']
+		);
+	}
+
 	public function test_leave_when_everything_is_printed_by_others(): void {
 		$all   = array( 'og:title', 'og:type', 'og:url', 'og:site_name', 'og:description', 'og:image', 'twitter:card', 'twitter:title', 'twitter:description', 'twitter:image' );
 		$pages = $this->pages( $all );
@@ -138,12 +150,17 @@ class PlanCardsTest extends WP_UnitTestCase {
 	public function test_print_when_nothing_is_printed(): void {
 		Plan::on_run_finished( $this->pages( array() ) );
 		$this->assertSame( 'print', Plan::stored()['social']['plan'] );
+		$this->assertSame( array(), Plan::stored()['social']['adds'] ); // `print` adds everything, so it lists nothing.
 		$this->assertTrue( true === Plan::can_turn_on( 'social' ) );
 	}
 
 	public function test_failed_sample_keeps_the_kind(): void {
+		Settings::set_kind( 'social', true );
+		Settings::set_ready( 'social', true );
 		Plan::on_run_finished( $this->pages( array(), 'failed' ) );
 		$this->assertSame( 'failed', Plan::stored()['social']['plan'] );
+		$this->assertSame( 1, Settings::get()['kinds']['social'] );
+		$this->assertSame( 1, Settings::get()['ready']['social'] );
 		$this->assertArrayNotHasKey( 'post', Settings::get()['cards'] );
 	}
 

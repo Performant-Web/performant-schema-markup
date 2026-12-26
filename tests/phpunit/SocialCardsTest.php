@@ -42,7 +42,15 @@ class SocialCardsTest extends WP_UnitTestCase {
 	public function test_excerpt_is_cut_to_200_characters(): void {
 		$id   = self::factory()->post->create( array( 'post_excerpt' => str_repeat( 'a', 250 ) ) );
 		$tags = SocialCards::values( 'post', get_post( $id ) );
-		$this->assertSame( 200, mb_strlen( $tags['og:description'] ) );
+		$this->assertSame( str_repeat( 'a', 200 ), $tags['og:description'] );
+		$this->assertSame( str_repeat( 'a', 200 ), $tags['twitter:description'] );
+	}
+
+	public function test_a_multibyte_character_in_the_first_200_is_kept_whole(): void {
+		$text = str_repeat( 'a', 199 ) . "\u{00E9}" . str_repeat( 'b', 50 );
+		$id   = self::factory()->post->create( array( 'post_excerpt' => $text ) );
+		$tags = SocialCards::values( 'post', get_post( $id ) );
+		$this->assertSame( str_repeat( 'a', 199 ) . "\u{00E9}", $tags['og:description'] );
 	}
 
 	public function test_front_uses_site_title_tagline_and_home_url(): void {
