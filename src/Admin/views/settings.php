@@ -91,6 +91,13 @@ $perfschema_plan     = $perfschema_view['plan'];
 	<?php endforeach; ?>
 </table>
 
+<p>
+	<label>
+		<input type="checkbox" data-perfschema-check-archives<?php checked( ! empty( $perfschema_settings['check_archives'] ) ); ?>>
+		<?php esc_html_e( 'Also check category, tag and other archive pages', 'performant-schema-markup' ); ?>
+	</label>
+</p>
+
 <?php require __DIR__ . '/organization.php'; ?>
 
 <p>
