@@ -132,4 +132,43 @@ class VisibleTest extends WP_UnitTestCase {
 		$page = $this->page( '<p>Anything</p>' );
 		$this->assertFalse( Visible::is_shown( 'price', '19.00', $page['text'], $page['images'] ) );
 	}
+
+	private function hours( string ...$opens ): array {
+		return array_map(
+			static fn( string $time ): array => array(
+				'@type'  => 'OpeningHoursSpecification',
+				'opens'  => $time,
+				'closes' => '17:00',
+			),
+			$opens
+		);
+	}
+
+	public function test_hours_are_shown_as_h_mm_or_hh_mm(): void {
+		$short = $this->page( '<p>Open 9:00 to 17:00</p>' );
+		$long  = $this->page( '<p>Open 09:00</p>' );
+		$this->assertTrue( Visible::is_shown( 'openingHoursSpecification', $this->hours( '09:00' ), $short['text'], array() ) );
+		$this->assertTrue( Visible::is_shown( 'openingHoursSpecification', $this->hours( '09:00' ), $long['text'], array() ) );
+	}
+
+	public function test_hours_not_shown_when_a_digit_borders_the_time(): void {
+		$page = $this->page( '<p>Open 19:00</p>' );
+		$this->assertFalse( Visible::is_shown( 'openingHoursSpecification', $this->hours( '09:00' ), $page['text'], array() ) );
+	}
+
+	public function test_hours_need_every_row(): void {
+		$page = $this->page( '<p>Open 9:00</p>' );
+		$this->assertFalse( Visible::is_shown( 'openingHoursSpecification', $this->hours( '09:00', '10:00' ), $page['text'], array() ) );
+	}
+
+	public function test_hours_without_a_readable_opens_give_no_finding(): void {
+		$page = $this->page( '<p>Nothing</p>' );
+		$this->assertTrue( Visible::is_shown( 'openingHoursSpecification', 'Mo-Fr 09:00-17:00', $page['text'], array() ) );
+	}
+
+	public function test_price_range_is_text(): void {
+		$page = $this->page( '<p>Prices $$</p>' );
+		$this->assertTrue( Visible::is_shown( 'priceRange', '$$', $page['text'], array() ) );
+		$this->assertFalse( Visible::is_shown( 'priceRange', '$$$', $page['text'], array() ) );
+	}
 }

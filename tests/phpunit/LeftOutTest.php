@@ -8,6 +8,7 @@
 namespace Performant\SchemaMarkup\Tests;
 
 use Performant\SchemaMarkup\Lifecycle;
+use Performant\SchemaMarkup\LeftOut;
 use Performant\SchemaMarkup\Pages;
 use Performant\SchemaMarkup\Plan;
 use Performant\SchemaMarkup\Settings;
@@ -223,5 +224,15 @@ class LeftOutTest extends WP_UnitTestCase {
 		Plan::recompute_left_out();
 
 		$this->assertSame( array( 'image' => 'found' ), Settings::left_out( 'article' ) );
+	}
+
+	public function test_held_hours_not_shown_are_found_and_shown_ones_released(): void {
+		Settings::set_left_out( 'organization', 'openingHoursSpecification', 'held' );
+		update_option( 'perfschema_state', array( 'held_at' => gmdate( 'Y-m-d H:i:s', time() - 60 ) ) );
+		$this->sample( 'organization', array( 'openingHoursSpecification' => 'not_shown' ) );
+		Plan::recompute_left_out( 'organization' );
+		$this->assertSame( array( 'openingHoursSpecification' => 'found' ), Settings::left_out( 'organization' ) );
+		$this->assertNull( LeftOut::invalid( 'organization', 'priceRange' ) );
+		$this->assertNull( LeftOut::invalid( 'organization', 'openingHoursSpecification' ) );
 	}
 }

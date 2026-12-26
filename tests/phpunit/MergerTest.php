@@ -154,4 +154,15 @@ class MergerTest extends WP_UnitTestCase {
 		Merger::merge( array( 'a' => 1 ), array( 'b' => 2 ) );
 		$this->assertSame( $before, $wpdb->num_queries );
 	}
+
+	public function test_a_price_range_already_set_is_kept(): void {
+		$theirs = array(
+			'@type'      => 'LocalBusiness',
+			'name'       => 'Avery Lab',
+			'priceRange' => '$',
+		);
+		$result = Merger::merge( $theirs, array( 'priceRange' => '$$$' ) );
+		$this->assertSame( $theirs, $result['item'] );
+		$this->assertSame( array(), $result['added'] );
+	}
 }

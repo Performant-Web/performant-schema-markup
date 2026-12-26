@@ -30,6 +30,7 @@ $schemalab_settings = static function (): array {
 			'hide_author'           => false,
 			'hide_image'            => false,
 			'footer_phone'          => '',
+			'footer_text'           => '',
 			'status'                => array(),
 			'extra_article_post'    => 0,
 		),

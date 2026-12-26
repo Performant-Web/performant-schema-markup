@@ -108,8 +108,13 @@ final class Runner {
 	private static function shown( array $kinds, int $id, array $page ): array {
 		$out = array();
 		foreach ( $kinds as $kind ) {
-			$item = Plan::ours_for( $kind, $id );
-			foreach ( 'product' === $kind ? array( 'brand' ) : Rules::SHOWN[ $kind ] as $property ) {
+			$item       = Plan::ours_for( $kind, $id );
+			$properties = 'product' === $kind ? array( 'brand' ) : Rules::SHOWN[ $kind ];
+			if ( 'organization' === $kind ) {
+				// Our home item is a Local business when a type is set (F10).
+				$properties = array_merge( $properties, array_intersect( array( 'priceRange', 'openingHoursSpecification' ), array_keys( $item ) ) );
+			}
+			foreach ( $properties as $property ) {
 				$value = $item[ $property ] ?? null;
 				if ( null === $value || '' === $value || array() === $value ) {
 					$out[ $kind ][ $property ] = 'no_value';

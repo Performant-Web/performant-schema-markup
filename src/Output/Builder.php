@@ -7,6 +7,7 @@
 
 namespace Performant\SchemaMarkup\Output;
 
+use Performant\SchemaMarkup\OpeningHours;
 use Performant\SchemaMarkup\Settings;
 
 /**
@@ -138,6 +139,30 @@ final class Builder {
 		$address = self::address( $details );
 		if ( array() !== $address ) {
 			$item['address'] = $address;
+		}
+		return self::as_local_business( $item, $details );
+	}
+
+	/**
+	 * With a business type, the item is that type and gains the price range and opening hours (F10).
+	 * With none it stays v0.1's Organization, even when those are stored.
+	 *
+	 * @param array<string,mixed> $item    The Organization.
+	 * @param array<string,mixed> $details Organisation details.
+	 * @return array<string,mixed>
+	 */
+	private static function as_local_business( array $item, array $details ): array {
+		$type = (string) ( $details['business_type'] ?? '' );
+		if ( '' === $type ) {
+			return $item;
+		}
+		$item['@type'] = $type;
+		if ( '' !== (string) ( $details['price_range'] ?? '' ) ) {
+			$item['priceRange'] = (string) $details['price_range'];
+		}
+		$hours = OpeningHours::specification( (array) ( $details['opening_hours'] ?? array() ) );
+		if ( array() !== $hours ) {
+			$item['openingHoursSpecification'] = $hours;
 		}
 		return $item;
 	}

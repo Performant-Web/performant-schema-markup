@@ -370,4 +370,47 @@ class GraphAdapterTest extends WP_UnitTestCase {
 			}
 		}
 	}
+
+	private function local_org(): void {
+		update_option(
+			Settings::ORG_OPTION,
+			array_merge(
+				(array) get_option( Settings::ORG_OPTION, array() ),
+				array(
+					'business_type' => 'Store',
+					'price_range'   => '$$',
+					'opening_hours' => array(
+						array(
+							'days'   => array( 'Monday' ),
+							'opens'  => '09:00',
+							'closes' => '17:00',
+						),
+					),
+				)
+			),
+			false
+		);
+		Builder::reset();
+	}
+
+	public function test_a_local_business_gains_hours_and_price_range_and_keeps_its_type(): void {
+		$this->local_org();
+		$this->on();
+		$this->go_to( home_url( '/' ) );
+		$out = $this->yoast( $this->yoast_graph( true ) );
+		$this->assertSame( 'LocalBusiness', $out[1]['@type'] );
+		$this->assertSame( 'Avery Lab', $out[1]['name'] );
+		$this->assertSame( '$$', $out[1]['priceRange'] );
+		$this->assertSame( '09:00', $out[1]['openingHoursSpecification'][0]['opens'] );
+	}
+
+	public function test_an_organization_gets_neither_hours_nor_price_range(): void {
+		$this->local_org();
+		$this->on();
+		$this->go_to( home_url( '/' ) );
+		$out = $this->yoast( $this->yoast_graph() );
+		$this->assertSame( 'Organization', $out[1]['@type'] );
+		$this->assertArrayNotHasKey( 'priceRange', $out[1] );
+		$this->assertArrayNotHasKey( 'openingHoursSpecification', $out[1] );
+	}
 }

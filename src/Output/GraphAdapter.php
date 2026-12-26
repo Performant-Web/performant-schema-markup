@@ -128,7 +128,12 @@ final class GraphAdapter {
 				}
 				continue;
 			}
-			$merged = Merger::merge( self::get( $data, $path ), $ours );
+			$theirs = self::get( $data, $path );
+			if ( 'organization' === $kind && 'local_business' !== self::kind_of( $theirs ) ) {
+				// Local-business-only properties never go into another source's Organization (F10).
+				unset( $ours['priceRange'], $ours['openingHoursSpecification'] );
+			}
+			$merged = Merger::merge( $theirs, $ours );
 			if ( array() !== $merged['added'] ) {
 				$data = self::set( $data, $path, $merged['item'] );
 				Printer::added( $kind, $merged['added'] );

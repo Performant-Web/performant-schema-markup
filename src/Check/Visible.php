@@ -27,6 +27,9 @@ final class Visible {
 		if ( self::is_missing( $value ) ) {
 			return false;
 		}
+		if ( 'openingHoursSpecification' === $property ) {
+			return self::hours_shown( $value, $text ); // Every row, not any one.
+		}
 		if ( is_array( $value ) && self::is_list( $value ) ) {
 			return self::any_member_shown( $property, $value, $text, $images );
 		}
@@ -41,6 +44,8 @@ final class Visible {
 				return self::text_shown( self::name_of( $value ), $text );
 			case 'address':
 				return self::text_shown( self::address_text( $value ), $text );
+			case 'priceRange':
+				return self::text_shown( self::scalar_text( $value ), $text );
 			case 'telephone':
 				return self::telephone_shown( $value, $text );
 			case 'image':
@@ -145,6 +150,36 @@ final class Visible {
 	private static function text_shown( string $value, string $text ): bool {
 		$clean = Extractor::clean( $value );
 		return '' !== $clean && str_contains( $text, $clean );
+	}
+
+	/**
+	 * Opening hours are shown when the text holds every readable `opens` time as H:MM or HH:MM.
+	 * A value with no readable `opens` (a plain string, say) gives no finding, so it counts as shown.
+	 *
+	 * @param mixed  $value The specification, one member or a list.
+	 * @param string $text  The page's cleaned text.
+	 * @return bool
+	 */
+	private static function hours_shown( mixed $value, string $text ): bool {
+		$members = is_array( $value ) && self::is_list( $value ) ? $value : array( $value );
+		foreach ( $members as $member ) {
+			$opens = is_array( $member ) && is_string( $member['opens'] ?? null ) ? $member['opens'] : '';
+			if ( 1 !== preg_match( '/^(\d{2}):(\d{2})$/', $opens, $time ) ) {
+				continue;
+			}
+			$forms = array_unique( array( $opens, (int) $time[1] . ':' . $time[2] ) );
+			$found = false;
+			foreach ( $forms as $form ) {
+				if ( 1 === preg_match( '/(?<!\d)' . preg_quote( $form, '/' ) . '(?!\d)/', $text ) ) {
+					$found = true;
+					break;
+				}
+			}
+			if ( ! $found ) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/**

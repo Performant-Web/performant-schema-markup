@@ -196,4 +196,54 @@ class BuilderTest extends WP_UnitTestCase {
 		add_filter( 'perfschema_product_brand', '__return_false', 20 );
 		$this->assertSame( array(), Builder::product_brand( $product, false ) );
 	}
+
+	private const LOCAL = array(
+		'business_type' => 'Store',
+		'price_range'   => '$$',
+		'opening_hours' => array(
+			array(
+				'days'   => array( 'Monday', 'Tuesday' ),
+				'opens'  => '09:00',
+				'closes' => '17:00',
+			),
+		),
+	);
+
+	public function test_stored_hours_and_price_are_not_added_without_a_type(): void {
+		$plain = Builder::organization();
+		update_option( Settings::ORG_OPTION, array_merge( self::ORG, array_diff_key( self::LOCAL, array( 'business_type' => 1 ) ) ), false );
+		Builder::reset();
+		$this->assertSame( $plain, Builder::organization() );
+		$this->assertSame( 'Organization', $plain['@type'] );
+		$this->assertSame( array( 'name', 'url', 'logo', 'sameAs', 'telephone', 'email', 'address' ), array_slice( array_keys( $plain ), 2 ) );
+	}
+
+	public function test_type_price_range_and_hours_make_a_local_business(): void {
+		update_option( Settings::ORG_OPTION, array_merge( self::ORG, self::LOCAL ), false );
+		Builder::reset();
+		$item = Builder::organization();
+		$this->assertSame( 'Store', $item['@type'] );
+		$this->assertSame( home_url( '/' ) . '#/perfschema/organization', $item['@id'] );
+		$this->assertSame( '$$', $item['priceRange'] );
+		$this->assertSame(
+			array(
+				array(
+					'@type'     => 'OpeningHoursSpecification',
+					'dayOfWeek' => array( 'Monday', 'Tuesday' ),
+					'opens'     => '09:00',
+					'closes'    => '17:00',
+				),
+			),
+			$item['openingHoursSpecification']
+		);
+		$this->assertLessThanOrEqual( 2048, strlen( wp_json_encode( $item ) ) );
+	}
+
+	public function test_left_out_hours_are_not_printed(): void {
+		update_option( Settings::ORG_OPTION, array_merge( self::ORG, self::LOCAL ), false );
+		Settings::set_left_out( 'organization', 'openingHoursSpecification', 'found' );
+		Builder::reset();
+		$this->assertArrayNotHasKey( 'openingHoursSpecification', Builder::organization() );
+		$this->assertArrayHasKey( 'openingHoursSpecification', Builder::organization( false ) );
+	}
 }

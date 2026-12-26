@@ -95,7 +95,7 @@ final class Rules {
 		'article'        => array( 'headline', 'author', 'image' ),
 		'product'        => array( 'name', 'brand' ),
 		'organization'   => array( 'name', 'telephone', 'email', 'address' ),
-		'local_business' => array( 'name', 'telephone', 'address' ),
+		'local_business' => array( 'name', 'telephone', 'address', 'priceRange', 'openingHoursSpecification' ),
 		'breadcrumb'     => array(),
 	);
 
