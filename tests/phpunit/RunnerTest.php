@@ -127,7 +127,7 @@ class RunnerTest extends WP_UnitTestCase {
 		$this->assertNotNull( $row );
 		$this->assertSame( 'warning', $row['status'] );
 		$this->assertSame( 0, $row['errors'] );
-		$this->assertSame( 1, $row['warnings'] );
+		$this->assertSame( 2, $row['warnings'] ); // The missing image and, F8, the missing card tags.
 		$this->assertSame( 'product', $row['kinds'] );
 		$this->assertSame( 0, $row['stale'] );
 		$this->assertSame( $entry['object_id'], $row['object_id'] );
@@ -138,6 +138,31 @@ class RunnerTest extends WP_UnitTestCase {
 		$this->assertSame( wp_parse_url( home_url(), PHP_URL_HOST ), wp_parse_url( $this->requests[0], PHP_URL_HOST ) );
 		$this->assertStringContainsString( 'perfschema_check=tok', $this->requests[0] );
 		$this->assertLessThanOrEqual( 6, $queries );
+	}
+
+	public function test_a_page_with_no_structured_data_and_no_card_tags_is_a_warning_and_stores_tag_names_only(): void {
+		$this->answer = $this->response( 200, '<html><head><meta property="og:title" content="Hi"></head><body>Hi</body></html>' );
+		$entry        = $this->entry();
+		Runner::check( $entry, 'tok' );
+		$row = Pages::get( $entry['url'] );
+		$this->assertSame( 'warning', $row['status'] );
+		$this->assertSame( 'card_missing', $row['detail']['findings'][0]['code'] );
+		$this->assertSame(
+			array(
+				array(
+					'name' => 'og:title',
+					'ours' => false,
+				),
+			),
+			$row['detail']['tags']
+		);
+	}
+
+	public function test_a_repeated_card_tag_makes_the_row_an_error(): void {
+		$this->answer = $this->html( 'cards-duplicate' );
+		$entry        = $this->entry();
+		Runner::check( $entry, 'tok' );
+		$this->assertSame( 'error', Pages::get( $entry['url'] )['status'] );
 	}
 
 	public function test_a_404_is_failed_with_its_code(): void {

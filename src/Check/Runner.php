@@ -139,8 +139,16 @@ final class Runner {
 				'today'      => current_time( 'Y-m-d' ),
 			)
 		);
+		$result  = self::with_cards( $result, $page );
 		$detail  = array(
 			'items'       => array_map( array( self::class, 'item_detail' ), $page['items'] ),
+			'tags'        => array_map(
+				static fn( array $tag ): array => array(
+					'name' => $tag['name'],
+					'ours' => $tag['ours'],
+				),
+				array_slice( $page['tags'], 0, 40 )
+			),
 			'findings'    => $result['findings'],
 			'notes'       => $page['notes'],
 			'marker'      => $page['marker'],
@@ -157,6 +165,22 @@ final class Runner {
 			'kinds'    => $result['kinds'],
 			'detail'   => self::fit( $detail ),
 		);
+	}
+
+	/**
+	 * Add the card findings after the validator's and score all of them together (SPEC F8).
+	 *
+	 * @param array<string, mixed> $result Validator::page()'s result.
+	 * @param array<string, mixed> $page   Extractor::extract()'s result.
+	 * @return array<string, mixed> The result with the card findings and the new status, severity and counts.
+	 */
+	private static function with_cards( array $result, array $page ): array {
+		$cards = Cards::findings( $page['tags'], $page );
+		if ( array() === $cards ) {
+			return $result;
+		}
+		$result['findings'] = array_merge( $result['findings'], $cards );
+		return array_merge( $result, Validator::rescore( $result['findings'], (string) $result['kinds'], 'none' ) );
 	}
 
 	/**
@@ -234,6 +258,10 @@ final class Runner {
 			if ( self::fits( $detail ) ) {
 				return $detail;
 			}
+		}
+		unset( $detail['tags'] );
+		if ( self::fits( $detail ) ) {
+			return $detail;
 		}
 		$detail['notes'][] = 'detail_cut';
 		while ( array() !== $detail['findings'] && ! self::fits( $detail ) ) {
