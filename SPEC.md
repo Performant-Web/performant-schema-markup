@@ -606,7 +606,7 @@ Table `{prefix}perfschema_pages`: `id` BIGINT UNSIGNED, primary key; `url_hash` 
 | `src/Check/Fetcher.php`, `src/Check/Extractor.php` | F1, F3 | administrator |
 | `src/Check/Rules.php`, `src/data/rules.php`, `src/Check/Validator.php`, `src/Check/Visible.php` | F2, F4, F6 | administrator |
 | `src/Check/Runner.php`, `src/Pages.php`, `src/Jobs/CheckJob.php` | F3, F4, F6 | administrator, editor (saving a post marks its row) |
-| `src/Plan.php`, `src/PlanRows.php`, `src/PlanLines.php`, `src/LeftOut.php` | F4, F6 | administrator |
+| `src/Plan.php`, `src/PlanRows.php`, `src/PlanCards.php`, `src/PlanLines.php`, `src/LeftOut.php` | F4, F6 | administrator |
 | `src/Output/Builder.php`, `src/Output/Merger.php`, `src/Output/Printer.php` | F5, F4, F1 (marker) | logged-out visitor |
 | `src/Output/GraphAdapter.php`, `src/Output/WooAdapter.php` | F5 | logged-out visitor, with each stub and WooCommerce |
 | `src/Settings.php` | F5, F6 | administrator |
@@ -635,7 +635,7 @@ Table `{prefix}perfschema_pages`: `id` BIGINT UNSIGNED, primary key; `url_hash` 
 | **v0.2** A post or page that wants `breadcrumb`, switched on | +1 query of ours or fewer (the first category, when not already loaded); one item of 1 KB or less inside the existing block or graph | the same |
 | **v0.2** A token request | the budgets above, plus the marker's `printed` entries; the comment stays 2 KB or less with 40 tags counted by name only | the same |
 | **v0.2** A check run with `check_archives` on | at most 50 extra pages; the same 20 pages or 20 seconds a batch and one request a second; 6 queries of ours or fewer per page; nothing recurring | job runner test |
-| **v0.2** Autoloaded options | `perfschema_settings` and `perfschema_db_version` together under 2,000 bytes with 20 post types, every left-out list full and every card number set (v0.1's 1,500 bytes stands for a site that does none of v0.2) | autoload test |
+| **v0.2** Autoloaded options | `perfschema_settings` and `perfschema_db_version` together under 2,400 bytes with 20 post types, every left-out list full (the six `social` tags included) and every card number set (v0.1's 1,500 bytes stands for a site that does none of v0.2) | autoload test |
 
 ## 11. Compatibility
 

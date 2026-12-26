@@ -142,6 +142,10 @@ final class PlanLines {
 			case 'other':
 				return __( 'Already printed by your theme or another plugin. We\'ll leave it alone.', 'performant-schema-markup' );
 		}
+		if ( 'social' === $kind ) {
+			/* translators: %s: card tag names */
+			return sprintf( __( 'Printed by your theme or another plugin. We add only what it lacks: %s.', 'performant-schema-markup' ), implode( ', ', (array) ( $plan['adds'] ?? array() ) ) );
+		}
 		return self::printed_by_line( $plan );
 	}
 

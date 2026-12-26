@@ -25,8 +25,14 @@ final class Plan {
 		$plan = array();
 		$urls = array();
 		foreach ( Settings::KINDS as $kind ) {
-			$samples       = PlanRows::samples( $kind, $pages );
-			$plan[ $kind ] = PlanRows::compute( $kind, $samples );
+			if ( 'social' === $kind ) {
+				$samples       = PlanCards::samples( $pages );
+				$plan[ $kind ] = PlanCards::compute( $samples );
+				PlanCards::write_numbers( $samples );
+			} else {
+				$samples       = PlanRows::samples( $kind, $pages );
+				$plan[ $kind ] = PlanRows::compute( $kind, $samples );
+			}
 			$urls[ $kind ] = array_column( array_column( $samples, 'entry' ), 'url' );
 		}
 		$switched = array();
