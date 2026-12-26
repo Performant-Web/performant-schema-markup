@@ -129,16 +129,17 @@ final class Runner {
 	 * @return array<string, mixed>
 	 */
 	private static function read( array $answer, array $row, array $kinds ): array {
-		$page   = Extractor::extract( (string) $answer['body'], ! empty( $answer['truncated'] ) );
-		$result = Validator::page(
+		$page    = Extractor::extract( (string) $answer['body'], ! empty( $answer['truncated'] ) );
+		$is_term = 'term' === $row['object_type']; // An archive has no post: no `missing_item`, and `duplicate` as for a page without one (F12).
+		$result  = Validator::page(
 			$page,
 			array(
-				'object_id'  => $row['object_id'],
-				'is_product' => 'product' === $row['post_type'] && class_exists( 'WooCommerce' ),
+				'object_id'  => $is_term ? 0 : $row['object_id'],
+				'is_product' => ! $is_term && 'product' === $row['post_type'] && class_exists( 'WooCommerce' ),
 				'today'      => current_time( 'Y-m-d' ),
 			)
 		);
-		$detail = array(
+		$detail  = array(
 			'items'       => array_map( array( self::class, 'item_detail' ), $page['items'] ),
 			'findings'    => $result['findings'],
 			'notes'       => $page['notes'],

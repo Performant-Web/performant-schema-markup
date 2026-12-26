@@ -121,6 +121,7 @@ Its options, table, event log and scheduled jobs are deleted. If you ticked "Kee
 = 0.2.0 =
 * In development.
 * Upgrading from 0.1 widens the pages table's post_type column for taxonomy terms and marks the site stale, so Check now runs again before anything new is printed.
+* The check can include category, tag and other term archive pages (off by default; the setting itself comes next).
 
 = 0.1.0 =
 * In development.

@@ -81,13 +81,14 @@ class SettingsTest extends WP_UnitTestCase {
 	public function test_fresh_install_defaults_and_autoload(): void {
 		$this->assertSame(
 			array(
-				'enabled'       => 0,
-				'kinds'         => self::OFF,
-				'ready'         => self::OFF,
-				'article_types' => array( 'post' => 'A' ),
-				'org_name'      => 0,
-				'left_out'      => array(),
-				'on_once'       => 0,
+				'enabled'        => 0,
+				'kinds'          => self::OFF,
+				'ready'          => self::OFF,
+				'article_types'  => array( 'post' => 'A' ),
+				'org_name'       => 0,
+				'left_out'       => array(),
+				'on_once'        => 0,
+				'check_archives' => 0,
 			),
 			Settings::get()
 		);
@@ -323,5 +324,14 @@ class SettingsTest extends WP_UnitTestCase {
 
 		$bytes = strlen( serialize( get_option( Settings::OPTION ) ) ) + strlen( serialize( get_option( 'perfschema_db_version' ) ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- Measuring the stored size.
 		$this->assertLessThan( 1500, $bytes );
+	}
+
+	public function test_check_archives_defaults_off_and_is_zero_or_one(): void {
+		delete_option( Settings::OPTION );
+		$this->assertSame( 0, Settings::get()['check_archives'] );
+		Settings::set_check_archives( true );
+		$this->assertSame( 1, Settings::get()['check_archives'] );
+		Settings::set_check_archives( false );
+		$this->assertSame( 0, Settings::get()['check_archives'] );
 	}
 }

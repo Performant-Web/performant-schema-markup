@@ -366,4 +366,30 @@ class RunnerTest extends WP_UnitTestCase {
 		$this->assertSame( array( $new['url'] ), get_option( 'perfschema_state' )['samples']['article'] );
 		$this->assertNotSame( $old, $new['url'] );
 	}
+
+	public function test_a_term_row_with_two_articles_has_no_duplicate_or_missing_item(): void {
+		$term = self::factory()->category->create_and_get();
+		$body = '<html><head><title>t</title><script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"A"}</script></head>'
+			. '<body><div itemscope itemtype="https://schema.org/Article"><span itemprop="headline">B</span></div></body></html>';
+
+		$this->answer = $this->response( 200, $body );
+
+		$row = Runner::check(
+			array(
+				'url'         => (string) get_term_link( $term ),
+				'object_type' => 'term',
+				'object_id'   => $term->term_id,
+				'post_type'   => 'category',
+				'modified'    => null,
+				'sample'      => array(),
+			),
+			Fetcher::new_token()
+		);
+		$this->assertSame( 'term', $row['object_type'] );
+		$this->assertSame( $term->term_id, $row['object_id'] );
+		$codes = array_column( $row['detail']['findings'], 'code' );
+		$this->assertNotContains( 'duplicate', $codes );
+		$this->assertNotContains( 'missing_item', $codes );
+		$this->assertStringStartsWith( home_url(), $this->requests[0] );
+	}
 }

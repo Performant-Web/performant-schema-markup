@@ -49,12 +49,16 @@ final class Pages {
 			}
 		}
 
+		$archives = Archives::entries();
+		$room     = $cap - count( $pages );
+		$pages    = array_merge( $pages, $room > 0 ? array_slice( $archives, 0, $room ) : array() );
+
 		$where = self::where( array( $front ) );
 		$count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE {$where}" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Conditions are prepared in where().
 
 		return array(
 			'pages' => $pages,
-			'total' => 1 + $count,
+			'total' => 1 + $count + count( $archives ),
 		);
 	}
 
@@ -75,6 +79,10 @@ final class Pages {
 		// The post first: with plain permalinks a post's address is the home address plus `?p=`.
 		$id = (int) url_to_postid( trim( (string) preg_replace( '/#.*$/s', '', $address ) ) );
 		if ( $id <= 0 ) {
+			$archive = Archives::resolve( $address );
+			if ( null !== $archive ) {
+				return false === $archive ? null : $archive;
+			}
 			$bare = (string) preg_replace( '/[?#].*$/s', '', trim( $address ) );
 			$norm = static fn( string $u ): string => rtrim( (string) preg_replace( '#^https?://#i', '', $u ), '/' );
 			return '' !== $bare && strtolower( $norm( $bare ) ) === strtolower( $norm( home_url( '/' ) ) ) ? self::home_entry() : null;
@@ -285,6 +293,9 @@ final class Pages {
 		add_action( 'activated_plugin', array( self::class, 'on_plugin_change' ), 10, 2 );
 		add_action( 'deactivated_plugin', array( self::class, 'on_plugin_change' ), 10, 2 );
 		add_action( 'switch_theme', array( self::class, 'on_theme_switch' ) );
+		add_action( 'edited_term', array( Archives::class, 'on_edited_term' ) );
+		add_action( 'delete_term', array( Archives::class, 'on_delete_term' ) );
+		add_action( 'set_object_terms', array( Archives::class, 'on_set_object_terms' ), 10, 6 );
 	}
 
 	/**
@@ -300,7 +311,8 @@ final class Pages {
 		global $wpdb;
 		$table    = Lifecycle::table();
 		$suppress = $wpdb->suppress_errors( true );
-		$wpdb->query( $wpdb->prepare( "UPDATE {$table} SET stale = 1 WHERE object_type IN ('post', 'home') AND object_id = %d", $post_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Our table; the table name is ours.
+		$terms    = Archives::take_pending_condition(); // The terms the post left and joined, in this same query.
+		$wpdb->query( $wpdb->prepare( "UPDATE {$table} SET stale = 1 WHERE (object_type IN ('post', 'home') AND object_id = %d){$terms}", $post_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Our table; the table name and term IDs (integers) are ours.
 		$wpdb->suppress_errors( $suppress );
 	}
 
@@ -544,7 +556,7 @@ final class Pages {
 	 *
 	 * @return string[]
 	 */
-	private static function types(): array {
+	public static function types(): array {
 		$types = array_filter( array_keys( get_post_types( array( 'public' => true ) ) ), 'is_post_type_viewable' );
 		return array_values( array_diff( $types, array( 'attachment' ) ) );
 	}
