@@ -256,4 +256,26 @@ class SettingsScreenTest extends WP_UnitTestCase {
 		Settings::set_check_archives( true );
 		$this->assertMatchesRegularExpression( '/data-perfschema-check-archives checked=.checked.>\s*' . $label . '/', $this->render( 'settings' ) );
 	}
+
+	public function test_settings_tab_shows_business_fields_and_one_empty_hours_row(): void {
+		Settings::save_organization(
+			array(
+				'business_type'  => 'Store',
+				'street_address' => '1 High St',
+				'opening_hours'  => array(
+					array(
+						'days'   => array( 'Monday' ),
+						'opens'  => '09:00',
+						'closes' => '17:00',
+					),
+				),
+			)
+		);
+		$html = $this->render( 'settings' );
+		$this->assertStringContainsString( 'Business type', $html );
+		$this->assertStringContainsString( 'Price range', $html );
+		$this->assertMatchesRegularExpression( '/<option value="Store" selected/', $html );
+		$this->assertSame( 2, substr_count( $html, 'data-perfschema-hours-row' ) );
+		$this->assertStringContainsString( 'value="09:00"', $html );
+	}
 }

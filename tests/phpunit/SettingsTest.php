@@ -334,4 +334,64 @@ class SettingsTest extends WP_UnitTestCase {
 		Settings::set_check_archives( false );
 		$this->assertSame( 0, Settings::get()['check_archives'] );
 	}
+
+	public function test_business_type_needs_an_address_and_details_stay_unchanged(): void {
+		$this->assertTrue( Settings::save_organization( array( 'name' => 'Acme' ) ) );
+		$before = get_option( Settings::ORG_OPTION );
+		$result = Settings::save_organization(
+			array(
+				'name'          => 'Other',
+				'business_type' => 'Restaurant',
+			)
+		);
+		$this->assertWPError( $result );
+		$this->assertSame( 'A local business needs an address.', $result->get_error_message() );
+		$this->assertSame( 'business_type', $result->get_error_data()['field'] );
+		$this->assertSame( $before, get_option( Settings::ORG_OPTION ) );
+	}
+
+	public function test_business_details_are_stored(): void {
+		$result = Settings::save_organization(
+			array(
+				'name'           => 'Acme',
+				'business_type'  => 'Store',
+				'street_address' => '1 High St',
+				'price_range'    => '$$',
+				'opening_hours'  => array(
+					array(
+						'days'   => array( 'Friday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday' ),
+						'opens'  => '09:00',
+						'closes' => '17:00',
+					),
+				),
+			)
+		);
+		$this->assertTrue( $result );
+		$org = Settings::organization();
+		$this->assertSame( 'Store', $org['business_type'] );
+		$this->assertSame( '$$', $org['price_range'] );
+		$this->assertSame( array( 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday' ), $org['opening_hours'][0]['days'] );
+	}
+
+	public function test_long_price_range_and_unknown_type_are_refused(): void {
+		$long = Settings::save_organization( array( 'price_range' => str_repeat( '$', 100 ) ) );
+		$this->assertWPError( $long );
+		$this->assertSame( 'price_range', $long->get_error_data()['field'] );
+		$type = Settings::save_organization(
+			array(
+				'business_type'  => 'Bank',
+				'street_address' => '1 High St',
+			)
+		);
+		$this->assertWPError( $type );
+		$this->assertSame( 'Choose a business type from the list.', $type->get_error_message() );
+	}
+
+	public function test_v01_input_gives_v01_keys_plus_three_empty_ones(): void {
+		$details = \Performant\SchemaMarkup\OrganizationForm::validate( array( 'name' => 'Acme' ) );
+		$this->assertSame( '', $details['business_type'] );
+		$this->assertSame( '', $details['price_range'] );
+		$this->assertSame( array(), $details['opening_hours'] );
+		$this->assertSame( 'Acme', $details['name'] );
+	}
 }
