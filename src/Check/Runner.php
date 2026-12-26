@@ -13,6 +13,7 @@ use Performant\SchemaMarkup\Jobs;
 use Performant\SchemaMarkup\Pages;
 use Performant\SchemaMarkup\Plan;
 use Performant\SchemaMarkup\PlanCards;
+use Performant\SchemaMarkup\PlanTrail;
 use Performant\SchemaMarkup\Output\SocialCards;
 use Performant\SchemaMarkup\Settings;
 use WP_Error;
@@ -197,13 +198,18 @@ final class Runner {
 			'not_checked' => $result['not_checked'],
 		);
 
-		$known = array_values( array_intersect( $kinds, Settings::KINDS ) );
+		$known = array_values( array_diff( array_intersect( $kinds, Settings::KINDS ), array( 'breadcrumb' ) ) ); // A trail's answer is `trail_match`, not a shown property (F9).
 		if ( array() !== $known ) {
 			$detail['shown'] = self::shown( $known, $row, $page );
 		}
 		if ( in_array( 'breadcrumb', $kinds, true ) ) {
 			// Names are used for the match only and are not stored (SPEC F9).
-			$detail['trail_shown'] = Trail::shown( Trail::read( (string) $answer['body'] ), (string) get_bloginfo( 'name' ) );
+			$names                 = Trail::read( (string) $answer['body'] );
+			$detail['trail_shown'] = Trail::shown( $names, (string) get_bloginfo( 'name' ) );
+			$post                  = get_post( (int) $row['object_id'] );
+			if ( 'none' !== $detail['trail_shown'] && $post instanceof \WP_Post ) {
+				$detail['trail_match'] = PlanTrail::matches( $post, $names );
+			}
 		}
 		return array(
 			'status'   => $result['status'],

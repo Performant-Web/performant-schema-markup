@@ -28,6 +28,10 @@ final class LeftOut {
 			if ( ! in_array( $state['plan'][ $each ]['plan'] ?? '', array( 'complete', 'print' ), true ) ) {
 				continue;
 			}
+			if ( 'breadcrumb' === $each ) {
+				self::write_list( $each, PlanTrail::left_out( (array) $state['plan'][ $each ], (array) ( $state['samples'][ $each ] ?? array() ) ) );
+				continue;
+			}
 			$answers = self::answers( $each, (array) ( $state['samples'][ $each ] ?? array() ) );
 			if ( array() === $answers ) {
 				continue;

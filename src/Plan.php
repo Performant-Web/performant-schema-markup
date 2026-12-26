@@ -29,6 +29,10 @@ final class Plan {
 				$samples       = PlanCards::samples( $pages );
 				$plan[ $kind ] = PlanCards::compute( $samples );
 				PlanCards::write_numbers( $samples );
+			} elseif ( 'breadcrumb' === $kind ) {
+				$samples       = PlanRows::samples( $kind, $pages );
+				$plan[ $kind ] = PlanTrail::compute( $samples );
+				PlanTrail::write_ready( $samples, $plan[ $kind ] );
 			} else {
 				$samples       = PlanRows::samples( $kind, $pages );
 				$plan[ $kind ] = PlanRows::compute( $kind, $samples );
@@ -36,10 +40,11 @@ final class Plan {
 			$urls[ $kind ] = array_column( array_column( $samples, 'entry' ), 'url' );
 		}
 		$switched = array();
-		$settings = Settings::get();
+		$settings = Settings::get(); // After write_ready(): it holds the new trail_types.
 		foreach ( $plan as $kind => $entry ) {
 			if ( in_array( $entry['plan'], array( 'complete', 'print' ), true ) ) {
-				Settings::set_ready( $kind, true );
+				// A trail is ready only for post types whose trail matched (F9); write_ready() decided.
+				Settings::set_ready( $kind, 'breadcrumb' !== $kind || array() !== $settings['trail_types'] );
 			} elseif ( in_array( $entry['plan'], array( 'leave', 'na' ), true ) ) {
 				Settings::set_ready( $kind, false );
 			}

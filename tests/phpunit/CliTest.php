@@ -279,14 +279,15 @@ class CliTest extends WP_UnitTestCase {
 				'article'      => 'leave',
 				'product'      => 'leave',
 				'social'       => 'complete',
+				'breadcrumb'   => 'na',
 			)
 		);
 		Settings::set_left_out( 'organization', 'email', 'hand' );
 		Settings::set_left_out( 'social', 'og:description', 'hand' );
 		$plan = Cli::plan_rows();
-		$this->assertSame( array( 'organization', 'article', 'product', 'social' ), array_column( $plan['rows'], 'kind' ) );
+		$this->assertSame( array( 'organization', 'article', 'product', 'social', 'breadcrumb' ), array_column( $plan['rows'], 'kind' ) );
 		$this->assertSame( array( 'kind', 'on', 'ready', 'plan', 'line' ), array_keys( $plan['rows'][3] ) );
-		$this->assertSame( array( 'print', 'leave', 'leave', 'complete' ), array_column( $plan['rows'], 'plan' ) );
+		$this->assertSame( array( 'print', 'leave', 'leave', 'complete', 'na' ), array_column( $plan['rows'], 'plan' ) );
 		$this->assertSame( \Performant\SchemaMarkup\Plan::line( 'organization' ), $plan['rows'][0]['line'] );
 		$this->assertContains( 'Left out (organization):', $plan['lines'] );
 		$this->assertContains( 'Left out (social):', $plan['lines'] );

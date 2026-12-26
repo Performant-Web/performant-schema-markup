@@ -41,7 +41,7 @@ final class PlanLines {
 		}
 		$answers = LeftOut::answers( $kind, Plan::stored_samples( $kind ) );
 		$parts   = array();
-		foreach ( Rules::SHOWN[ $kind ] ?? array() as $property ) {
+		foreach ( 'breadcrumb' === $kind ? array( 'trail' ) : ( Rules::SHOWN[ $kind ] ?? array() ) as $property ) {
 			if ( isset( $list[ $property ] ) ) {
 				$parts[] = $property . ' (' . self::reason( $kind, $property, $list[ $property ], $answers ) . ')';
 			}
@@ -63,6 +63,9 @@ final class PlanLines {
 		}
 		if ( 'held' === $mark ) {
 			return __( 'not checked yet', 'performant-schema-markup' );
+		}
+		if ( 'trail' === $property ) {
+			return __( "your pages' breadcrumb doesn't match ours", 'performant-schema-markup' );
 		}
 		$label     = self::label( $property );
 		$types     = array_values( array_unique( array_column( $answers, 'post_type' ) ) );
@@ -115,6 +118,9 @@ final class PlanLines {
 			return __( 'Check again to see the plan.', 'performant-schema-markup' );
 		}
 		$page = self::page_label( (array) ( $plan['page'] ?? array() ) );
+		if ( 'breadcrumb' === $kind && in_array( $plan['reason'] ?? '', array( 'trail_none', 'trail_other' ), true ) ) {
+			return self::trail_line( (string) $plan['reason'], (string) ( $plan['post_type'] ?? '' ), (array) ( $plan['page'] ?? array() ) );
+		}
 		switch ( $plan['reason'] ?? '' ) {
 			case 'no_woocommerce':
 				return __( 'Needs WooCommerce.', 'performant-schema-markup' );
@@ -147,6 +153,35 @@ final class PlanLines {
 			return sprintf( __( 'Printed by your theme or another plugin. We add only what it lacks: %s.', 'performant-schema-markup' ), implode( ', ', (array) ( $plan['adds'] ?? array() ) ) );
 		}
 		return self::printed_by_line( $plan );
+	}
+
+	/**
+	 * The line of a breadcrumb post type's reason (F9).
+	 *
+	 * @param string               $reason    `trail_none`, `trail_other` or another reason.
+	 * @param string               $post_type Post type name.
+	 * @param array<string, mixed> $page      The sample page: url and object_id.
+	 */
+	public static function trail_line( string $reason, string $post_type, array $page ): string {
+		$object = get_post_type_object( $post_type );
+		$name   = mb_strtolower( $object ? (string) $object->labels->singular_name : $post_type );
+		if ( 'trail_none' === $reason ) {
+			/* translators: %s: post type, singular, lower case */
+			return sprintf( __( 'No breadcrumb is shown on your %s. Show one first.', 'performant-schema-markup' ), $name );
+		}
+		if ( 'trail_other' === $reason ) {
+			/* translators: %s: post type, singular, lower case */
+			return sprintf( __( 'The breadcrumb on your %s doesn\'t start with "Home" or your site\'s name.', 'performant-schema-markup' ), $name );
+		}
+		if ( 'other' === $reason ) {
+			return __( 'Already printed by your theme or another plugin. We\'ll leave it alone.', 'performant-schema-markup' );
+		}
+		if ( 'failed' === $reason || 'unparsable' === $reason ) {
+			$label = self::page_label( $page );
+			/* translators: %s: page */
+			return 'failed' === $reason ? sprintf( __( 'Could not check %s. Check again to see the plan.', 'performant-schema-markup' ), $label ) : sprintf( __( 'A structured data block on %s isn\'t valid JSON, so we can\'t tell what it holds. Fix it, then check again.', 'performant-schema-markup' ), $label );
+		}
+		return __( 'Not on your site yet. We\'ll add it.', 'performant-schema-markup' );
 	}
 
 	/**

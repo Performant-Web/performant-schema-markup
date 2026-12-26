@@ -129,6 +129,7 @@ Its options, table, event log and scheduled jobs are deleted. If you ticked "Kee
 * Social cards: the plan for the new Social cards kind (switch, plan line, which card tags other sources print, left-out list); nothing is printed yet.
 * The Settings tab, the plan and `wp performant-schema plan` list every kind, Social cards included.
 * Check: reads the breadcrumb trail a page shows (nothing is printed yet) and warns when a page has a breadcrumb trail of ours and one from another plugin.
+* Breadcrumb trail: the plan per post type (switch, plan line, which post types show a trail we can match, left-out list); nothing is printed yet.
 
 = 0.1.0 =
 * In development.

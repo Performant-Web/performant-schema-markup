@@ -606,7 +606,7 @@ Table `{prefix}perfschema_pages`: `id` BIGINT UNSIGNED, primary key; `url_hash` 
 | `src/Check/Fetcher.php`, `src/Check/Extractor.php` | F1, F3 | administrator |
 | `src/Check/Rules.php`, `src/data/rules.php`, `src/Check/Validator.php`, `src/Check/Visible.php` | F2, F4, F6 | administrator |
 | `src/Check/Runner.php`, `src/Pages.php`, `src/Jobs/CheckJob.php` | F3, F4, F6 | administrator, editor (saving a post marks its row) |
-| `src/Plan.php`, `src/PlanRows.php`, `src/PlanCards.php`, `src/PlanLines.php`, `src/LeftOut.php` | F4, F6 | administrator |
+| `src/Plan.php`, `src/PlanRows.php`, `src/PlanCards.php`, `src/PlanTrail.php`, `src/PlanLines.php`, `src/LeftOut.php` | F4, F6 | administrator |
 | `src/Output/Builder.php`, `src/Output/Merger.php`, `src/Output/Printer.php` | F5, F4, F1 (marker) | logged-out visitor |
 | `src/Output/GraphAdapter.php`, `src/Output/WooAdapter.php` | F5 | logged-out visitor, with each stub and WooCommerce |
 | `src/Settings.php` | F5, F6 | administrator |

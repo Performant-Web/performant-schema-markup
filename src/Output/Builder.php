@@ -65,6 +65,82 @@ final class Builder {
 	}
 
 	/**
+	 * Our BreadcrumbList for a single post or page, or an empty array when there is none to print (SPEC F9).
+	 *
+	 * @param \WP_Post    $post The post.
+	 * @param string|null $home 'home' or 'site' to name the first crumb; null reads the stored `home_label`.
+	 * @return array<string,mixed>
+	 */
+	public static function breadcrumb( \WP_Post $post, ?string $home = null ): array {
+		$title = trim( html_entity_decode( wp_strip_all_tags( get_the_title( $post ) ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
+		if ( '' === $title || post_password_required( $post ) ) {
+			return array();
+		}
+		$home   = $home ?? ( 'site' === Settings::get()['home_label'] ? 'site' : 'home' );
+		$name   = 'site' === $home ? html_entity_decode( (string) get_bloginfo( 'name' ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) : __( 'Home', 'performant-schema-markup' );
+		$crumbs = array(
+			array(
+				'name' => $name,
+				'item' => home_url( '/' ),
+			),
+		);
+		foreach ( self::trail_parents( $post ) as $parent ) {
+			$crumbs[] = $parent;
+		}
+		$crumbs[] = array( 'name' => $title );
+		$list     = array();
+		foreach ( $crumbs as $index => $crumb ) {
+			$list[] = array_merge(
+				array(
+					'@type'    => 'ListItem',
+					'position' => $index + 1,
+				),
+				$crumb
+			);
+		}
+		$item = array(
+			'@id'             => (string) get_permalink( $post ) . '#/perfschema/breadcrumb',
+			'@type'           => 'BreadcrumbList',
+			'itemListElement' => $list,
+		);
+		return self::filtered( apply_filters( 'perfschema_breadcrumb', $item, $post ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Our prefix.
+	}
+
+	/**
+	 * The crumbs between home and the title: a page's ancestors, or a post's first category (lowest term ID).
+	 *
+	 * @param \WP_Post $post The post.
+	 * @return array<int, array<string,string>>
+	 */
+	private static function trail_parents( \WP_Post $post ): array {
+		$out = array();
+		if ( is_post_type_hierarchical( $post->post_type ) ) {
+			foreach ( array_reverse( get_post_ancestors( $post ) ) as $id ) {
+				$out[] = array(
+					'name' => html_entity_decode( wp_strip_all_tags( get_the_title( (int) $id ) ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ),
+					'item' => (string) get_permalink( (int) $id ),
+				);
+			}
+			return $out;
+		}
+		if ( ! is_object_in_taxonomy( $post->post_type, 'category' ) ) {
+			return $out;
+		}
+		$terms = get_the_terms( $post, 'category' );
+		if ( ! is_array( $terms ) || array() === $terms ) {
+			return $out;
+		}
+		usort( $terms, static fn( \WP_Term $a, \WP_Term $b ): int => $a->term_id <=> $b->term_id );
+		$link = get_term_link( $terms[0] );
+		return array(
+			array(
+				'name' => html_entity_decode( $terms[0]->name, ENT_QUOTES | ENT_HTML5, 'UTF-8' ),
+				'item' => is_string( $link ) ? $link : '',
+			),
+		);
+	}
+
+	/**
 	 * The brand to complete WooCommerce's Product with, or an empty array.
 	 *
 	 * @param \WC_Product $product        The product.

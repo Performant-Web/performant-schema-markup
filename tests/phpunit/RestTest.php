@@ -269,4 +269,37 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertSame( 'business_type', $response->get_data()['data']['field'] );
 		$this->assertSame( 'Restaurant', Settings::organization()['business_type'] );
 	}
+
+	public function test_breadcrumb_switch_is_refused_when_na_and_accepted_when_print(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$state = array(
+			'plan' => array(
+				'breadcrumb' => array(
+					'plan'      => 'na',
+					'reason'    => 'trail_none',
+					'post_type' => 'post',
+				),
+			),
+		);
+		update_option( 'perfschema_state', $state, false );
+		$this->assertSame( 409, $this->call( 'POST', '/settings', array( 'kinds' => array( 'breadcrumb' => 1 ) ) )->get_status() );
+
+		$state['plan']['breadcrumb']['plan'] = 'print';
+		update_option( 'perfschema_state', $state, false );
+		Settings::set_ready( 'breadcrumb', true );
+		$this->assertSame( 200, $this->call( 'POST', '/settings', array( 'kinds' => array( 'breadcrumb' => 1 ) ) )->get_status() );
+	}
+
+	public function test_leave_it_out_of_the_trail_is_a_400(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$params   = array(
+			'leave_it_out' => array(
+				'kind'     => 'breadcrumb',
+				'property' => 'trail',
+			),
+		);
+		$response = $this->call( 'POST', '/settings', $params );
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'perfschema_invalid_field', $response->get_data()['code'] );
+	}
 }

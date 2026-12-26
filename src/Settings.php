@@ -18,7 +18,7 @@ final class Settings {
 	public const OPTION     = 'perfschema_settings';
 	public const ORG_OPTION = 'perfschema_organization';
 
-	public const KINDS         = array( 'article', 'organization', 'product', 'social' );
+	public const KINDS         = array( 'article', 'organization', 'product', 'social', 'breadcrumb' );
 	public const ARTICLE_TYPES = array( 'Article', 'BlogPosting', 'NewsArticle' );
 	public const MARKS         = array( 'found', 'hand', 'held' );
 	public const MAX_TYPES     = 20;
@@ -54,6 +54,8 @@ final class Settings {
 			'org_name'       => 0,
 			'left_out'       => array(),
 			'cards'          => array(),
+			'trail_types'    => array(),
+			'home_label'     => '',
 			'on_once'        => 0,
 			'check_archives' => 0,
 		);
@@ -73,7 +75,7 @@ final class Settings {
 			$settings[ $key ] = array_replace( $defaults[ $key ], is_array( $settings[ $key ] ) ? $settings[ $key ] : array() );
 		}
 		$settings['check_archives'] = empty( $settings['check_archives'] ) ? 0 : 1;
-		foreach ( array( 'article_types', 'left_out', 'cards' ) as $key ) {
+		foreach ( array( 'article_types', 'left_out', 'cards', 'trail_types' ) as $key ) {
 			$settings[ $key ] = is_array( $settings[ $key ] ) ? $settings[ $key ] : array();
 		}
 		return $settings;
@@ -177,6 +179,19 @@ final class Settings {
 	public static function set_cards( array $cards ): void {
 		$settings          = self::get();
 		$settings['cards'] = array_map( 'intval', $cards );
+		self::save( $settings );
+	}
+
+	/**
+	 * Store the post types whose trail is ready and the first crumb's name they show (F9).
+	 *
+	 * @param string[] $types Post type names.
+	 * @param string   $label 'home', 'site' or ''.
+	 */
+	public static function set_trail( array $types, string $label ): void {
+		$settings                = self::get();
+		$settings['trail_types'] = array_values( array_map( 'strval', $types ) );
+		$settings['home_label']  = in_array( $label, array( 'home', 'site' ), true ) ? $label : '';
 		self::save( $settings );
 	}
 
@@ -434,6 +449,12 @@ final class Settings {
 	 * @return true
 	 */
 	private static function save( array $settings ): bool {
+		// The trail's two keys are left out while empty: the autoload budget (SPEC §10) is tight.
+		foreach ( array( 'trail_types', 'home_label' ) as $key ) {
+			if ( empty( $settings[ $key ] ) ) {
+				unset( $settings[ $key ] );
+			}
+		}
 		update_option( self::OPTION, $settings, true );
 		return true;
 	}

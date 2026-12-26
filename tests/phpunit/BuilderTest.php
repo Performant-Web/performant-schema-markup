@@ -246,4 +246,69 @@ class BuilderTest extends WP_UnitTestCase {
 		$this->assertArrayNotHasKey( 'openingHoursSpecification', Builder::organization() );
 		$this->assertArrayHasKey( 'openingHoursSpecification', Builder::organization( false ) );
 	}
+
+	public function test_a_post_trail_is_home_first_category_by_lowest_id_then_the_title(): void {
+		$notes = self::factory()->category->create( array( 'name' => 'Notes' ) );
+		$other = self::factory()->category->create( array( 'name' => 'Zebra' ) );
+		$post  = self::factory()->post->create_and_get(
+			array(
+				'post_title'    => 'Post <b>title</b>',
+				'post_category' => array( $other, $notes ),
+			)
+		);
+		$item  = Builder::breadcrumb( $post );
+
+		$this->assertSame( get_permalink( $post ) . '#/perfschema/breadcrumb', $item['@id'] );
+		$this->assertSame( 'BreadcrumbList', $item['@type'] );
+		$list = $item['itemListElement'];
+		$this->assertSame( array( 'Home', 'Notes', 'Post title' ), array_column( $list, 'name' ) );
+		$this->assertSame( array( 1, 2, 3 ), array_column( $list, 'position' ) );
+		$this->assertSame( home_url( '/' ), $list[0]['item'] );
+		$this->assertArrayNotHasKey( 'item', $list[2] );
+	}
+
+	public function test_a_child_page_trail_lists_its_ancestors_root_first(): void {
+		$parent = self::factory()->post->create(
+			array(
+				'post_type'  => 'page',
+				'post_title' => 'Parent',
+			)
+		);
+		$child  = self::factory()->post->create_and_get(
+			array(
+				'post_type'   => 'page',
+				'post_title'  => 'Child',
+				'post_parent' => $parent,
+			)
+		);
+		$list   = Builder::breadcrumb( $child )['itemListElement'];
+
+		$this->assertSame( array( 'Home', 'Parent', 'Child' ), array_column( $list, 'name' ) );
+		$this->assertSame( get_permalink( $parent ), $list[1]['item'] );
+	}
+
+	public function test_a_post_type_without_category_gets_home_then_the_title(): void {
+		register_post_type( 'note', array( 'public' => true ) );
+		$post = self::factory()->post->create_and_get(
+			array(
+				'post_type'  => 'note',
+				'post_title' => 'A note',
+			)
+		);
+		$this->assertSame( array( 'Home', 'A note' ), array_column( Builder::breadcrumb( $post )['itemListElement'], 'name' ) );
+		unregister_post_type( 'note' );
+	}
+
+	public function test_home_label_site_names_the_site_title_and_the_filter_can_drop_it(): void {
+		update_option( 'blogname', 'Avery Lab' );
+		$settings               = Settings::get();
+		$settings['home_label'] = 'site';
+		update_option( Settings::OPTION, $settings );
+		$post = self::factory()->post->create_and_get( array( 'post_title' => 'T' ) );
+		$this->assertSame( 'Avery Lab', Builder::breadcrumb( $post )['itemListElement'][0]['name'] );
+
+		add_filter( 'perfschema_breadcrumb', '__return_empty_array' );
+		$this->assertSame( array(), Builder::breadcrumb( $post ) );
+		remove_filter( 'perfschema_breadcrumb', '__return_empty_array' );
+	}
 }
