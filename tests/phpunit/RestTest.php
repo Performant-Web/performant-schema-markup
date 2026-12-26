@@ -206,4 +206,44 @@ class RestTest extends WP_UnitTestCase {
 		}
 		$this->assertSame( 400, $this->call( 'GET', '/pages', array( 'page' => 0 ) )->get_status() );
 	}
+
+	public function test_settings_check_archives_stores_and_marks_the_site_stale(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$response = $this->call( 'POST', '/settings', array( 'check_archives' => true ) );
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 1, \Performant\SchemaMarkup\Settings::get()['check_archives'] );
+		$this->assertSame( 'settings', \Performant\SchemaMarkup\Pages::site_stale()['reason'] );
+	}
+
+	public function test_settings_check_archives_refuses_a_non_boolean(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$response = $this->call( 'POST', '/settings', array( 'check_archives' => 'maybe' ) );
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'check_archives', $response->get_data()['data']['field'] );
+		$this->assertSame( 0, \Performant\SchemaMarkup\Settings::get()['check_archives'] );
+	}
+
+	public function test_pages_filters_by_object_type(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		\Performant\SchemaMarkup\Pages::save(
+			array(
+				'url'         => home_url( '/cat/' ),
+				'object_type' => 'term',
+				'object_id'   => 1,
+				'status'      => 'ok',
+			)
+		);
+		\Performant\SchemaMarkup\Pages::save(
+			array(
+				'url'         => home_url( '/a-post/' ),
+				'object_type' => 'post',
+				'object_id'   => 2,
+				'status'      => 'ok',
+			)
+		);
+		$rows = $this->call( 'GET', '/pages', array( 'object_type' => 'term' ) )->get_data()['rows'];
+		$this->assertCount( 1, $rows );
+		$this->assertSame( 'term', $rows[0]['object_type'] );
+		$this->assertSame( 'perfschema_bad_object_type', $this->call( 'GET', '/pages', array( 'object_type' => 'bogus' ) )->get_data()['code'] );
+	}
 }

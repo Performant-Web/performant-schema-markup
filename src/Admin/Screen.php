@@ -102,10 +102,10 @@ final class Screen {
 	 */
 	private static function view(): array {
 		$filter = self::filters();
-		$counts = Pages::counts();
+		$counts = Pages::counts( $filter['object_type'] );
 		$state  = get_option( 'perfschema_state', array() );
 		$list   = Pages::list( $filter );
-		$ids    = array_filter( array_map( 'intval', array_column( $list['rows'], 'object_id' ) ) );
+		$ids    = array_filter( array_map( 'intval', array_column( array_filter( $list['rows'], static fn( $r ) => 'term' !== $r['object_type'] ), 'object_id' ) ) );
 		if ( $ids ) {
 			_prime_post_caches( $ids, false, false );
 		}
@@ -117,6 +117,7 @@ final class Screen {
 			'list'        => $list,
 			'ran'         => is_array( $state ) && ( ! empty( $state['last_run'] ) || array_sum( $counts ) > 0 ),
 			'types'       => self::post_types(),
+			'archives'    => Pages::has_term_rows() || 1 === (int) Settings::get()['check_archives'],
 			'diagnostics' => Status::diagnostics(),
 			'tab'         => self::tab(),
 			'settings'    => Settings::get(),
@@ -154,7 +155,7 @@ final class Screen {
 	/**
 	 * The filters from the address; an unknown status or post type is ignored.
 	 *
-	 * @return array{status: string, post_type: string, page: int}
+	 * @return array{status: string, post_type: string, object_type: string, page: int}
 	 */
 	public static function filters(): array {
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read-only filters.
@@ -163,9 +164,10 @@ final class Screen {
 		$page   = isset( $_GET['paged'] ) ? max( 1, absint( $_GET['paged'] ) ) : 1;
 		// phpcs:enable
 		return array(
-			'status'    => in_array( $status, Pages::STATUSES, true ) ? $status : '',
-			'post_type' => isset( self::post_types()[ $type ] ) ? $type : '',
-			'page'      => $page,
+			'status'      => in_array( $status, Pages::STATUSES, true ) ? $status : '',
+			'post_type'   => isset( self::post_types()[ $type ] ) ? $type : '',
+			'object_type' => 'term' === $type && ! isset( self::post_types()[ $type ] ) ? 'term' : '', // "Archives" in the post-type select (F12).
+			'page'        => $page,
 		);
 	}
 
@@ -202,13 +204,17 @@ final class Screen {
 	}
 
 	/**
-	 * A row's title: the post's, or "Home page".
+	 * A row's title: the post's or term's name, or "Home page".
 	 *
 	 * @param array<string,mixed> $row A Pages row.
 	 */
 	public static function title( array $row ): string {
 		if ( 'home' === $row['object_type'] ) {
 			return __( 'Home page', 'performant-schema-markup' );
+		}
+		if ( 'term' === $row['object_type'] ) {
+			$term = get_term( (int) $row['object_id'] );
+			return $term instanceof \WP_Term ? wp_strip_all_tags( $term->name ) : (string) $row['url'];
 		}
 		return wp_strip_all_tags( get_the_title( (int) $row['object_id'] ) );
 	}

@@ -75,4 +75,30 @@ test.describe( 'Check run', () => {
 		expect( ours, 'no request to another host from our files' ).toEqual( [] );
 		expect( requests.some( ( request ) => request.url.includes( 'perfschema_check' ) ) ).toBe( true );
 	} );
+
+	test( 'The archive pages setting adds the category "Notes" to the list (F12)', async ( { page } ) => {
+		testsCli(
+			`wp eval '$c = wp_insert_term( "Notes", "category" ); $id = is_wp_error( $c ) ? $c->error_data["term_exists"] : $c["term_id"]; for ( $i = 1; $i <= 2; $i++ ) { wp_insert_post( array( "post_title" => "Note $i", "post_status" => "publish", "post_category" => array( $id ) ) ); }'`
+		);
+		await page.goto( `${ SCREEN }&tab=settings` );
+		const saved = page.waitForResponse( ( response ) => decodeURIComponent( response.url() ).includes( 'performant-schema/v1/settings' ) && response.request().method() === 'POST' );
+		await page.getByLabel( 'Also check category, tag and other archive pages' ).check();
+		expect( ( await saved ).ok() ).toBe( true );
+
+		await page.goto( SCREEN );
+		await page.getByRole( 'button', { name: 'Check now' } ).click();
+		await expect
+			.poll(
+				async () => {
+					runDueCron();
+					await page.reload();
+					return page.locator( '#perfschema-post-type option[value="term"]' ).count();
+				},
+				{ timeout: 240_000, intervals: [ 3_000 ] }
+			)
+			.toBe( 1 );
+		await expect( page.locator( '[data-perfschema-progress-text]' ) ).toBeHidden( { timeout: 240_000 } );
+		await page.goto( `${ SCREEN }&post_type=term` );
+		await expect( page.locator( '[data-perfschema-row]' ).filter( { hasText: 'Notes' } ) ).toHaveCount( 1 );
+	} );
 } );

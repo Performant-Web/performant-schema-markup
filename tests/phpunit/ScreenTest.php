@@ -226,4 +226,30 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( esc_textarea( Status::diagnostics() ), $html );
 		$this->assertStringContainsString( 'data-perfschema-copy-diagnostics hidden', $html );
 	}
+
+	public function test_archives_filter_option_empty_text_and_term_title(): void {
+		$this->row( 'ok', 1 );
+		$this->assertStringNotContainsString( 'value="term"', $this->render() );
+
+		\Performant\SchemaMarkup\Settings::set_check_archives( true );
+		$this->assertStringContainsString( 'value="term"', $this->render() );
+
+		$_GET['post_type'] = 'term';
+		$html              = $this->render();
+		$this->assertStringContainsString( 'No archive pages to check.', $html );
+		$this->assertSame( 0, substr_count( $html, '<tr data-perfschema-row' ) );
+
+		$term = self::factory()->category->create_and_get( array( 'name' => 'Notes' ) );
+		Pages::save(
+			array(
+				'url'         => get_term_link( $term ),
+				'object_type' => 'term',
+				'object_id'   => $term->term_id,
+				'status'      => 'ok',
+			)
+		);
+		$html = $this->render();
+		$this->assertSame( 1, substr_count( $html, '<tr data-perfschema-row' ) );
+		$this->assertSame( 'Notes', Screen::title( (array) Pages::get( get_term_link( $term ) ) ) );
+	}
 }

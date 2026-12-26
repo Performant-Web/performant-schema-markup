@@ -249,4 +249,11 @@ class SettingsScreenTest extends WP_UnitTestCase {
 		Screen::enqueue( Screen::HOOK );
 		$this->assertTrue( did_action( 'wp_enqueue_media' ) > 0 );
 	}
+
+	public function test_the_settings_tab_shows_the_archives_checkbox_checked_when_on(): void {
+		$label = 'Also check category, tag and other archive pages';
+		$this->assertMatchesRegularExpression( '/data-perfschema-check-archives>\s*' . $label . '/', $this->render( 'settings' ) );
+		Settings::set_check_archives( true );
+		$this->assertMatchesRegularExpression( '/data-perfschema-check-archives checked=.checked.>\s*' . $label . '/', $this->render( 'settings' ) );
+	}
 }

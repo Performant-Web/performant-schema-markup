@@ -184,6 +184,8 @@
 				},
 				target
 			);
+		} else if ( target.matches( '[data-perfschema-check-archives]' ) ) {
+			post( '/settings', { check_archives: target.checked }, target );
 		} else if ( target.matches( '[data-perfschema-keep-data]' ) ) {
 			keepData( target );
 		}

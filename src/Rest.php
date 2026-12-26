@@ -100,9 +100,10 @@ final class Rest {
 				'callback'            => array( self::class, 'pages' ),
 				'permission_callback' => $can,
 				'args'                => array(
-					'status'    => array( 'type' => 'string' ),
-					'post_type' => array( 'type' => 'string' ),
-					'page'      => array(
+					'status'      => array( 'type' => 'string' ),
+					'post_type'   => array( 'type' => 'string' ),
+					'object_type' => array( 'type' => 'string' ),
+					'page'        => array(
 						'type'    => 'integer',
 						'minimum' => 1,
 						'default' => 1,
@@ -193,12 +194,17 @@ final class Rest {
 		if ( '' !== $type && ! post_type_exists( $type ) ) {
 			return new WP_Error( 'perfschema_bad_post_type', __( 'That is not a post type of this site.', 'performant-schema-markup' ), array( 'status' => 400 ) );
 		}
+		$kind = (string) $request->get_param( 'object_type' );
+		if ( '' !== $kind && ! in_array( $kind, array( 'home', 'post', 'term' ), true ) ) {
+			return new WP_Error( 'perfschema_bad_object_type', __( 'That is not a page kind.', 'performant-schema-markup' ), array( 'status' => 400 ) );
+		}
 		$page   = max( 1, (int) $request->get_param( 'page' ) );
 		$result = Pages::list(
 			array(
-				'status'    => $status,
-				'post_type' => $type,
-				'page'      => $page,
+				'status'      => $status,
+				'post_type'   => $type,
+				'object_type' => $kind,
+				'page'        => $page,
 			)
 		);
 		return new WP_REST_Response(
@@ -265,6 +271,10 @@ final class Rest {
 		}
 		if ( isset( $params['stop_adding_ours'] ) ) {
 			Settings::set_kind( (string) $params['stop_adding_ours'], false );
+			$changed = true;
+		}
+		if ( isset( $params['check_archives'] ) ) {
+			Settings::set_check_archives( self::truthy( $params['check_archives'] ) );
 			$changed = true;
 		}
 		self::write_state_flags( $params );
@@ -339,6 +349,9 @@ final class Rest {
 		}
 		if ( isset( $params['stop_adding_ours'] ) && ! in_array( $params['stop_adding_ours'], Settings::KINDS, true ) ) {
 			return self::invalid( 'stop_adding_ours' );
+		}
+		if ( isset( $params['check_archives'] ) && ! in_array( $params['check_archives'], array( true, false, 1, 0, '1', '0', 'true', 'false' ), true ) ) {
+			return self::invalid( 'check_archives' );
 		}
 		return null;
 	}

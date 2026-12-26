@@ -211,7 +211,7 @@ final class Pages {
 	/**
 	 * One page of rows, worst first, with the count that matches the filters.
 	 *
-	 * @param array{status?:string,post_type?:string,page?:int} $args Filters; unknown values are the caller's to refuse.
+	 * @param array{status?:string,post_type?:string,object_type?:string,page?:int} $args Filters; unknown values are the caller's to refuse.
 	 * @return array{rows: array<int,array<string,mixed>>, count: int}
 	 */
 	public static function list( array $args = array() ): array {
@@ -223,6 +223,9 @@ final class Pages {
 		}
 		if ( ! empty( $args['post_type'] ) ) {
 			$where[] = $wpdb->prepare( 'post_type = %s', (string) $args['post_type'] );
+		}
+		if ( ! empty( $args['object_type'] ) ) {
+			$where[] = $wpdb->prepare( 'object_type = %s', (string) $args['object_type'] );
 		}
 		$where  = implode( ' AND ', $where );
 		$offset = ( max( 1, (int) ( $args['page'] ?? 1 ) ) - 1 ) * self::PER_PAGE;
@@ -237,15 +240,26 @@ final class Pages {
 	}
 
 	/**
+	 * Whether any archive row is stored.
+	 */
+	public static function has_term_rows(): bool {
+		global $wpdb;
+		$table = Lifecycle::table();
+		return (bool) $wpdb->get_var( "SELECT id FROM {$table} WHERE object_type = 'term' LIMIT 1" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Our table.
+	}
+
+	/**
 	 * Rows per status, every status present.
 	 *
+	 * @param string $object_type Only rows of this kind (`home`, `post` or `term`), or '' for all.
 	 * @return array<string,int>
 	 */
-	public static function counts(): array {
+	public static function counts( string $object_type = '' ): array {
 		global $wpdb;
 		$table  = Lifecycle::table();
 		$counts = array_fill_keys( self::STATUSES, 0 );
-		$rows   = $wpdb->get_results( "SELECT status, COUNT(*) AS n FROM {$table} GROUP BY status" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Our table.
+		$where  = '' === $object_type ? '1=1' : $wpdb->prepare( 'object_type = %s', $object_type );
+		$rows   = $wpdb->get_results( "SELECT status, COUNT(*) AS n FROM {$table} WHERE {$where} GROUP BY status" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Our table.
 		foreach ( (array) $rows as $row ) {
 			if ( isset( $counts[ $row->status ] ) ) {
 				$counts[ $row->status ] = (int) $row->n;
