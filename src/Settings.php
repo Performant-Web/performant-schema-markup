@@ -7,6 +7,8 @@
 
 namespace Performant\SchemaMarkup;
 
+use Performant\SchemaMarkup\Check\Rules;
+
 /**
  * Stores `perfschema_settings` (autoloaded; compact keys and one-letter article type codes for the §10 budget) and
  * `perfschema_organization` (autoload off). It stores; `Plan` and `Rest` decide when a change is allowed.
@@ -382,6 +384,31 @@ final class Settings {
 			unset( $settings['left_out'][ $kind ] );
 		}
 		return $settings;
+	}
+
+	/**
+	 * The kinds the screens and the CLI show: v0.1's order, then any other kind of KINDS in its order (F7).
+	 *
+	 * @return string[]
+	 */
+	public static function shown_kinds(): array {
+		$first = array( 'organization', 'article', 'product' );
+		return array_merge( $first, array_values( array_diff( self::KINDS, $first ) ) );
+	}
+
+	/**
+	 * The name shown for a kind (F4, F8, F9).
+	 *
+	 * @param string $kind Kind slug.
+	 */
+	public static function kind_name( string $kind ): string {
+		if ( 'social' === $kind ) {
+			return __( 'Social cards', 'performant-schema-markup' );
+		}
+		if ( 'breadcrumb' === $kind ) {
+			return __( 'Breadcrumb trail', 'performant-schema-markup' );
+		}
+		return Rules::KINDS[ $kind ]['name'] ?? $kind;
 	}
 
 	/**

@@ -243,9 +243,11 @@ class CliTest extends WP_UnitTestCase {
 			array(
 				'organization' => 'print',
 				'article'      => 'leave',
+				'social'       => 'complete',
 			)
 		);
-		$this->assertStringContainsString( 'Adding: organization', Cli::enable_result() );
+		Settings::set_kind( 'social', true );
+		$this->assertStringContainsString( 'Adding: organization, social', Cli::enable_result() );
 		$settings = Settings::get();
 		$this->assertSame( 1, $settings['enabled'] );
 		$this->assertSame( 1, $settings['kinds']['organization'] );
@@ -276,14 +278,18 @@ class CliTest extends WP_UnitTestCase {
 				'organization' => 'print',
 				'article'      => 'leave',
 				'product'      => 'leave',
+				'social'       => 'complete',
 			)
 		);
 		Settings::set_left_out( 'organization', 'email', 'hand' );
+		Settings::set_left_out( 'social', 'og:description', 'hand' );
 		$plan = Cli::plan_rows();
-		$this->assertSame( array( 'organization', 'article', 'product' ), array_column( $plan['rows'], 'kind' ) );
-		$this->assertSame( array( 'print', 'leave', 'leave' ), array_column( $plan['rows'], 'plan' ) );
+		$this->assertSame( array( 'organization', 'article', 'product', 'social' ), array_column( $plan['rows'], 'kind' ) );
+		$this->assertSame( array( 'kind', 'on', 'ready', 'plan', 'line' ), array_keys( $plan['rows'][3] ) );
+		$this->assertSame( array( 'print', 'leave', 'leave', 'complete' ), array_column( $plan['rows'], 'plan' ) );
 		$this->assertSame( \Performant\SchemaMarkup\Plan::line( 'organization' ), $plan['rows'][0]['line'] );
 		$this->assertContains( 'Left out (organization):', $plan['lines'] );
+		$this->assertContains( 'Left out (social):', $plan['lines'] );
 		$this->assertStringContainsString( 'email', implode( "\n", $plan['lines'] ) );
 	}
 

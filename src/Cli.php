@@ -318,7 +318,7 @@ final class Cli {
 		$yes_no = static fn( $flag ): string => empty( $flag ) ? 'no' : 'yes';
 		$rows   = array();
 		$lines  = array();
-		foreach ( array( 'organization', 'article', 'product' ) as $kind ) {
+		foreach ( Settings::shown_kinds() as $kind ) {
 			$rows[] = array(
 				'kind'  => $kind,
 				'on'    => $yes_no( $settings['kinds'][ $kind ] ?? 0 ),
@@ -327,7 +327,7 @@ final class Cli {
 				'line'  => Plan::line( $kind ),
 			);
 		}
-		foreach ( array( 'organization', 'article', 'product' ) as $kind ) {
+		foreach ( Settings::shown_kinds() as $kind ) {
 			$parts = Plan::left_out_parts( $kind );
 			if ( array() !== $parts ) {
 				$lines[] = 'Left out (' . $kind . '):';
@@ -364,7 +364,7 @@ final class Cli {
 		}
 		$settings = Settings::get();
 		$added    = array();
-		foreach ( array( 'organization', 'article', 'product' ) as $kind ) {
+		foreach ( Settings::shown_kinds() as $kind ) {
 			if ( ! empty( $settings['kinds'][ $kind ] ) && ! empty( $settings['ready'][ $kind ] ) ) {
 				$added[] = $kind;
 			}

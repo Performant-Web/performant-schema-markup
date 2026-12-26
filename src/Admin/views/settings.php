@@ -9,7 +9,6 @@
 
 namespace Performant\SchemaMarkup\Admin;
 
-use Performant\SchemaMarkup\Check\Rules;
 use Performant\SchemaMarkup\Plan;
 use Performant\SchemaMarkup\Settings;
 
@@ -21,7 +20,7 @@ $perfschema_settings = $perfschema_view['settings'];
 $perfschema_plan     = $perfschema_view['plan'];
 ?>
 <h2><?php esc_html_e( 'What is added', 'performant-schema-markup' ); ?></h2>
-<?php foreach ( array( 'organization', 'article', 'product' ) as $perfschema_kind ) : ?>
+<?php foreach ( Settings::shown_kinds() as $perfschema_kind ) : ?>
 	<?php
 	$perfschema_can  = Screen::can_switch( $perfschema_plan, $perfschema_kind );
 	$perfschema_left = Plan::left_out_line( $perfschema_kind );
@@ -30,7 +29,7 @@ $perfschema_plan     = $perfschema_view['plan'];
 		<p>
 			<label>
 				<input type="checkbox" data-perfschema-kind="<?php echo esc_attr( $perfschema_kind ); ?>"<?php checked( ! empty( $perfschema_settings['kinds'][ $perfschema_kind ] ) ); ?><?php disabled( ! $perfschema_can ); ?>>
-				<strong><?php echo esc_html( Rules::KINDS[ $perfschema_kind ]['name'] ); ?></strong>
+				<strong><?php echo esc_html( Settings::kind_name( $perfschema_kind ) ); ?></strong>
 			</label>
 			<br><?php echo esc_html( Plan::line( $perfschema_kind ) ); ?>
 			<?php if ( 'leave' === ( $perfschema_plan[ $perfschema_kind ]['plan'] ?? '' ) ) : ?>
