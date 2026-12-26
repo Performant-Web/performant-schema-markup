@@ -138,6 +138,22 @@ class LeftOutTest extends WP_UnitTestCase {
 		$this->assertSame( 'Left out: image (your newest post has no featured image to check).', Plan::left_out_line( 'article' ) );
 	}
 
+	public function test_a_card_tag_with_no_value_is_not_left_out(): void {
+		// The front page never has an image: an empty tag is simply not printed (F8), not left out everywhere.
+		$this->sample(
+			'social',
+			array(
+				'og:title'       => 'shown',
+				'og:description' => 'no_value',
+				'og:image'       => 'no_value',
+				'twitter:title'  => 'not_shown',
+			)
+		);
+		Plan::recompute_left_out( 'social' );
+
+		$this->assertSame( array( 'twitter:title' => 'found' ), Settings::left_out( 'social' ) );
+	}
+
 	public function test_a_home_row_drops_the_finding_without_a_request(): void {
 		$url = $this->sample(
 			'organization',

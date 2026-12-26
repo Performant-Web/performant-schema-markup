@@ -32,7 +32,7 @@ final class LeftOut {
 			if ( array() === $answers ) {
 				continue;
 			}
-			$new = 'organization' === $each ? self::organization_list( Settings::left_out( $each ), $answers[0], $held_at ) : self::sample_list( Settings::left_out( $each ), $answers );
+			$new = 'organization' === $each ? self::organization_list( Settings::left_out( $each ), $answers[0], $held_at ) : self::sample_list( Settings::left_out( $each ), $answers, 'social' === $each );
 			self::write_list( $each, $new );
 		}
 		Settings::refresh_org_name();
@@ -67,13 +67,15 @@ final class LeftOut {
 	 *
 	 * @param array<string,string>             $old     The stored list.
 	 * @param array<int, array<string, mixed>> $answers From answers().
+	 * @param bool                             $cards   Card tags: one with no value is just not printed on that page (F8), so only `not_shown` counts.
 	 * @return array<string,string>
 	 */
-	private static function sample_list( array $old, array $answers ): array {
-		$new = array_diff( $old, array( 'found' ) );
+	private static function sample_list( array $old, array $answers, bool $cards = false ): array {
+		$new   = array_diff( $old, array( 'found' ) );
+		$count = $cards ? array( 'not_shown' ) : array( 'not_shown', 'no_value' );
 		foreach ( $answers as $answer ) {
 			foreach ( $answer['shown'] as $property => $result ) {
-				if ( in_array( $result, array( 'not_shown', 'no_value' ), true ) && ! isset( $new[ $property ] ) ) {
+				if ( in_array( $result, $count, true ) && ! isset( $new[ $property ] ) ) {
 					$new[ $property ] = 'found';
 				}
 			}
