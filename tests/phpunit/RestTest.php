@@ -224,6 +224,14 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertSame( 0, \Performant\SchemaMarkup\Settings::get()['check_archives'] );
 	}
 
+	public function test_settings_check_archives_is_refused_to_a_subscriber_and_a_logged_out_visitor(): void {
+		wp_set_current_user( 0 );
+		$this->assertSame( 401, $this->call( 'POST', '/settings', array( 'check_archives' => true ) )->get_status() );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->assertSame( 403, $this->call( 'POST', '/settings', array( 'check_archives' => true ) )->get_status() );
+		$this->assertSame( 0, \Performant\SchemaMarkup\Settings::get()['check_archives'] );
+	}
+
 	public function test_pages_filters_by_object_type(): void {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
 		\Performant\SchemaMarkup\Pages::save(
