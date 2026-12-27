@@ -8,6 +8,7 @@ import { installLab, removeLab, setLab } from '../utils/lab';
 // The real plugins come from the factory's conflict-set tooling. Where one is not installed (the dev
 // stack, the PR gate) its run skips; on the conflict leg (PERFSCHEMA_CONFLICTS_REQUIRED=1) it fails instead,
 // so a missing plugin can't leave the nightly green with every test skipped.
+// To see that failure: PERFSCHEMA_CONFLICTS_REQUIRED=1 bin/check --gate (bin/check passes the flag to Playwright).
 const SCREEN = '/wp-admin/tools.php?page=performant-schema-markup';
 const PLUGINS = [
 	{ name: 'Yoast SEO', slug: 'wordpress-seo', source: 'yoast' },
