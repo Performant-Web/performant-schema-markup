@@ -332,11 +332,18 @@ class SettingsTest extends WP_UnitTestCase {
 			$cards[ $type ] = 1023;
 		}
 		Settings::set_cards( $cards );
+		$trail = array();
+		for ( $i = 0; $i < 20; $i++ ) {
+			$trail[] = sprintf( 'custom_post_type_%03d', $i );
+		}
+		Settings::set_trail( $trail, 'site' );
 		update_option( 'perfschema_db_version', Lifecycle::DB_VERSION, true );
 		$this->assertCount( 20, Settings::get()['article_types'] );
+		$this->assertCount( 20, Settings::get()['trail_types'] );
+		$this->assertSame( 'site', Settings::get()['home_label'] );
 
 		$bytes = strlen( serialize( get_option( Settings::OPTION ) ) ) + strlen( serialize( get_option( 'perfschema_db_version' ) ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- Measuring the stored size.
-		$this->assertLessThan( 2400, $bytes );
+		$this->assertLessThan( 3200, $bytes );
 	}
 
 	public function test_check_archives_defaults_off_and_is_zero_or_one(): void {
