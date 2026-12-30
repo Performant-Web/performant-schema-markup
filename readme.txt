@@ -1,4 +1,5 @@
 === Performant Schema Markup ===
+Contributors: performantweb
 Tags: schema, structured data, json-ld, rich snippets, woocommerce
 Requires at least: 6.8
 Tested up to: 7.2
