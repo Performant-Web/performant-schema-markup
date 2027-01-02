@@ -182,7 +182,6 @@ function schemalab_image( int $post_id, int $width, int $height ): int {
 	ob_start();
 	imagejpeg( $canvas, null, 80 );
 	$bytes = (string) ob_get_clean();
-	imagedestroy( $canvas );
 
 	$upload = wp_upload_bits( "schemalab-{$post_id}-{$width}x{$height}.jpg", null, $bytes );
 	$id     = wp_insert_attachment(
